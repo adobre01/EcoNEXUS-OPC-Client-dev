@@ -23,6 +23,7 @@ export interface Subscription {
   updateCount?: number;
   serverId?: string;
   serverName?: string;
+  dataType?: string;
 }
 
 export interface WebSocketMessage {
@@ -32,6 +33,7 @@ export interface WebSocketMessage {
     | 'unsubscribe'
     | 'unsubscribe-all'
     | 'mqtt-sparkplug-b'
+    | 'mqtt-json'
     | 'browse_result'
     | 'subscription_update'
     | 'subscription_list_sync'
@@ -42,9 +44,14 @@ export interface WebSocketMessage {
     | 'get_servers'
     | 'servers_result'
     | 'get_metadata'
-    | 'save_metadata';
+    | 'save_metadata'
+    | 'synoptic-publish'
+    | 'get_synoptic'
+    | 'get_filter_config'
+    | 'save_filter_config';
   payload: unknown;
   requestId?: string;
+  token?: string;
 }
 
 export interface BrowseRequest {
@@ -72,22 +79,57 @@ export interface RawTag {
   nodeId: string;
 }
 
+export interface JsonMqttBrokerConfig {
+  url: string;
+  port: number;
+  clientId: string;
+  username?: string;
+  password?: string;
+}
+
+export interface JsonMqttTopicEntry {
+  id: string;
+  topicTemplate: string;
+  selectedTagIds: string[];
+  qos: 0 | 1 | 2;
+  retain: boolean;
+}
+
+export interface JsonMqttPublishRequest {
+  broker: JsonMqttBrokerConfig;
+  topics: JsonMqttTopicEntry[];
+}
+
+export interface SparkplugPublishRequest {
+  broker: JsonMqttBrokerConfig;
+  topics: SparkplugTopicConfig[];
+}
+
+export interface SynopticInstancePayload {
+  name: string;
+  symbolType: string;
+  position: { x: number; y: number };
+  dimension: { width: number; height: number };
+  alarms: { label: string; tagId: string | null; value: unknown }[];
+  valueBindings: { label: string; tagId: string | null; value: unknown }[];
+}
+
 export type EquipmentType =
-  | 'Pompă'
-  | 'Suflantă'
-  | 'Convertizor de Frecvență (CSF)'
+  | 'Pump'
+  | 'Blower'
+  | 'Frequency Converter (VFD)'
   | 'Aerator'
-  | 'Electrovalvă'
-  | 'Traductor de Nivel'
-  | 'Senzor de Presiune'
-  | 'Debitmetru'
-  | 'Analizor de Rețea Electrică'
-  | 'Dozator Clor'
-  | 'Detector Clor în Aer'
+  | 'Motorized Valve'
+  | 'Level Transmitter'
+  | 'Pressure Sensor'
+  | 'Flow Meter'
+  | 'Electrical Network Analyzer'
+  | 'Chlorine Dosing Unit'
+  | 'Chlorine Gas Detector'
   | 'PLC / RTU'
-  | 'HMI (Panou Operator)'
-  | 'UPS / Acumulator'
-  | 'Panou Solar'
+  | 'HMI (Operator Panel)'
+  | 'UPS / Battery'
+  | 'Solar Panel'
   | '';
 
 export interface EquipmentGeneralData {
@@ -124,6 +166,7 @@ export interface EquipmentGeneralData {
   dataDocFurn: string;
   garantieExpira: string;
   manualTehnicUrl: string;
+  pidDocumentUrl: string;
   codDocPF: string;
   nrDocPF: string;
   dataDocPF: string;
@@ -137,9 +180,30 @@ export interface EquipmentGeneralData {
   serieFabricatie: string;
 }
 
+export type FilterStrategy = 'none' | 'deadband' | 'rate_limit' | 'cos' | 'delta_percent' | 'deadband_rate_limit';
+
+export interface TagFilterEntry {
+  strategy: FilterStrategy;
+  params: Record<string, number>;
+}
+
+// Cheia e tipul real OPC UA (ex. "Boolean", "Int32", "Double") - dinamic,
+// nu fixat la numeric/boolean, pt ca JS nu distinge Int32 de Double.
+export type FilterDefaults = Record<string, TagFilterEntry>;
+
+// Un tag apare in "overrides" DOAR daca are o exceptie explicita; absenta
+// lui din aceasta lista inseamna "foloseste implicitul pe tip" (defaults).
+export interface TagFilterConfigState {
+  defaults: FilterDefaults;
+  overrides: Record<string, TagFilterEntry>;
+}
+
+export type TagMapping = Record<string, string>;
+
 export interface EquipmentRecord {
   id: string;
   tagId: string;
+  tagMapping: TagMapping;
   general: EquipmentGeneralData;
   specific: Record<string, string | boolean>;
   createdAt: string;

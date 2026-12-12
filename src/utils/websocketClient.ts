@@ -1,4 +1,6 @@
 import { WebSocketMessage, Subscription, OpcUaServer, EquipmentRecord } from '../types/index';
+import type { TagFilterConfigState } from '../types/index';
+import type { JsonMqttPublishRequest, SparkplugPublishRequest, SynopticInstancePayload } from '../types/index';
 
 export class WebSocketClient {
   private browseWs: WebSocket | null = null;
@@ -9,6 +11,7 @@ export class WebSocketClient {
   private subscribeUrl: string;
   private conversionUrl: string;
   private metadataUrl: string;
+  private token: string = '';
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private reconnectDelay = 3000;
@@ -26,12 +29,14 @@ export class WebSocketClient {
     this.metadataUrl = urls.metadata;
   }
 
-  connect(): Promise<void> {
+  connect(token?: string): Promise<void> {
+    if (token) this.token = token;
+    const t = this.token ? `?token=${encodeURIComponent(this.token)}` : '';
     return new Promise((resolve, reject) => {
       try {
-        this.browseWs = new WebSocket(this.browseUrl);
-        this.subscribeWs = new WebSocket(this.subscribeUrl);
-        this.conversionWs = new WebSocket(this.conversionUrl);
+        this.browseWs = new WebSocket(this.browseUrl + t);
+        this.subscribeWs = new WebSocket(this.subscribeUrl + t);
+        this.conversionWs = new WebSocket(this.conversionUrl + t);
 
         let browseConnected = false;
         let subscribeConnected = false;
@@ -42,7 +47,7 @@ export class WebSocketClient {
             console.log('All WebSocket connections established');
             this.reconnectAttempts = 0;
             resolve();
-            this.connectMetadataWs();
+            this.connectMetadataWs(t);
           }
         };
 
@@ -156,9 +161,9 @@ export class WebSocketClient {
     }
   }
 
-  private connectMetadataWs(): void {
+  private connectMetadataWs(tokenSuffix = ''): void {
     try {
-      this.metadataWs = new WebSocket(this.metadataUrl);
+      this.metadataWs = new WebSocket(this.metadataUrl + tokenSuffix);
       this.metadataWs.onopen = () => console.log('Metadata WebSocket connected');
       this.metadataWs.onmessage = (event) => {
         try {
@@ -228,8 +233,20 @@ export class WebSocketClient {
     return this.sendMessage('unsubscribe-all', {});
   }
 
-  sendConversionRequest(topics: { id: string; topic: string; selectedTagIds: string[] }[]): Promise<unknown> {
-    return this.sendMessage('mqtt-sparkplug-b', { topics });
+  sendConversionRequest(request: SparkplugPublishRequest): Promise<unknown> {
+    return this.sendMessage('mqtt-sparkplug-b', request);
+  }
+
+  sendJsonMqttRequest(config: JsonMqttPublishRequest): Promise<unknown> {
+    return this.sendMessage('mqtt-json', config);
+  }
+
+  sendSynopticPublish(instances: SynopticInstancePayload[]): Promise<unknown> {
+    return this.sendMessage('synoptic-publish', instances);
+  }
+
+  getSynoptic(): Promise<{ success: boolean; instances: SynopticInstancePayload[] }> {
+    return this.sendMessage('get_synoptic', {}, 5000) as Promise<{ success: boolean; instances: SynopticInstancePayload[] }>;
   }
 
   getMetadata(): Promise<EquipmentRecord[]> {
@@ -240,14 +257,22 @@ export class WebSocketClient {
     return this.sendMessage('save_metadata', records, 10000);
   }
 
+  getFilterConfig(): Promise<TagFilterConfigState> {
+    return this.sendMessage('get_filter_config', {}, 5000) as Promise<TagFilterConfigState>;
+  }
+
+  saveFilterConfig(config: TagFilterConfigState): Promise<{ success: boolean; error?: string }> {
+    return this.sendMessage('save_filter_config', config, 10000) as Promise<{ success: boolean; error?: string }>;
+  }
+
   private sendMessage(type: string, payload: unknown, timeoutMs?: number): Promise<unknown> {
     return new Promise((resolve, reject) => {
       let ws: WebSocket | null = null;
       if (type === 'browse' || type === 'get_servers') {
         ws = this.browseWs;
-      } else if (type === 'mqtt-sparkplug-b') {
+      } else if (type === 'mqtt-sparkplug-b' || type === 'mqtt-json' || type === 'synoptic-publish' || type === 'get_synoptic') {
         ws = this.conversionWs;
-      } else if (type === 'get_metadata' || type === 'save_metadata') {
+      } else if (type === 'get_metadata' || type === 'save_metadata' || type === 'get_filter_config' || type === 'save_filter_config') {
         ws = this.metadataWs;
       } else {
         ws = this.subscribeWs;
@@ -267,6 +292,7 @@ export class WebSocketClient {
         type: type as WebSocketMessage['type'],
         payload,
         requestId,
+        token: this.token,
       };
 
       const timeout = timeoutMs ?? 5000;

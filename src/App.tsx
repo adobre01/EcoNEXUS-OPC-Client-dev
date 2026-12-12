@@ -2,17 +2,21 @@ import { useState, useEffect, useRef } from 'react';
 import { TagBrowser } from './components/TagBrowser';
 import { SubscriptionManager } from './components/SubscriptionManager';
 import { MqttSparkplugB } from './components/MqttSparkplugB';
+import { MqttJsonPublisher } from './components/MqttJsonPublisher';
 import { StatsPanel } from './components/StatsPanel';
 import { MetadataManager } from './components/MetadataManager';
+import { SynopticPrototype } from './components/SynopticPrototype';
+import { TagFilterManager } from './components/TagFilterManager';
 import { LoginScreen } from './components/LoginScreen';
 import { useAuth } from './contexts/AuthContext';
 import { WebSocketClient } from './utils/websocketClient';
 import { parseTagsToTree } from './utils/tagParser';
-import { OpcUaTag, OpcUaServer, Subscription, RawTag, SparkplugTopicConfig } from './types/index';
+import { OpcUaTag, OpcUaServer, Subscription, RawTag } from './types/index';
+import type { JsonMqttPublishRequest, SparkplugPublishRequest } from './types/index';
 import './App.css';
 
 function App() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const isAdmin = user?.role === 'admin';
 
   const [wsClient] = useState(() => new WebSocketClient({
@@ -25,11 +29,13 @@ function App() {
   const [servers, setServers] = useState<OpcUaServer[]>([]);
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [sparkplugTagIds, setSparkplugTagIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'browser' | 'mqtt' | 'stats' | 'metadata'>('browser');
+  const [activeTab, setActiveTab] = useState<'browser' | 'mqtt' | 'mqtt-json' | 'stats' | 'metadata' | 'synoptic' | 'filters' | null>(null);
   const [isSendingConversion, setIsSendingConversion] = useState(false);
+  const [isSendingJsonMqtt, setIsSendingJsonMqtt] = useState(false);
   const [totalUpdates, setTotalUpdates] = useState(0);
   const [updatesPerSecond, setUpdatesPerSecond] = useState(0);
   const [sessionStart] = useState(new Date());
@@ -37,15 +43,16 @@ function App() {
 
   // Redirect operator away from admin-only tabs
   useEffect(() => {
-    if (!isAdmin && activeTab === 'mqtt') {
-      setActiveTab('browser');
+    if (!isAdmin && (activeTab === 'mqtt' || activeTab === 'mqtt-json' || activeTab === 'filters')) {
+      setActiveTab(null);
     }
   }, [isAdmin, activeTab]);
 
   useEffect(() => {
+    if (!token) return;
     const initializeConnection = async () => {
       try {
-        await wsClient.connect();
+        await wsClient.connect(token);
         setConnectionStatus('connected');
 
         wsClient.onSubscriptionUpdate((subscription: Subscription) => {
@@ -139,7 +146,7 @@ function App() {
     return () => {
       wsClient.disconnect();
     };
-  }, [wsClient]);
+  }, [wsClient, token]);
 
   useEffect(() => {
     let lastCount = 0;
@@ -213,7 +220,7 @@ function App() {
     const nodeIds = leafTags.map(tag => tag.nodeId);
 
     if (nodeIds.length === 0) {
-      setError('Nu exista tag-uri valide selectate pentru abonare');
+      setError('No valid tags selected for subscription');
       return;
     }
 
@@ -266,11 +273,24 @@ function App() {
     }
   };
 
-  const handleSendConversion = async (topics: SparkplugTopicConfig[]) => {
+  const handleSendJsonMqtt = async (config: JsonMqttPublishRequest) => {
+    try {
+      setError(null);
+      setIsSendingJsonMqtt(true);
+      await wsClient.sendJsonMqttRequest(config);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send JSON MQTT config');
+    } finally {
+      setIsSendingJsonMqtt(false);
+    }
+  };
+
+  const handleSendConversion = async (request: SparkplugPublishRequest) => {
     try {
       setError(null);
       setIsSendingConversion(true);
-      await wsClient.sendConversionRequest(topics);
+      await wsClient.sendConversionRequest(request);
+      setSparkplugTagIds(new Set(request.topics.flatMap((t) => t.selectedTagIds)));
     } catch (err) {
       console.error('Conversion request error:', err);
       setError(err instanceof Error ? err.message : 'Failed to send conversion request');
@@ -303,24 +323,19 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>OPC UA Tag Browser - Node-RED Interface</h1>
+        <span className="app-brand">EcoNEXUS</span>
         <div className="header-status">
           <div className={`status-indicator ${connectionStatus}`} />
           <span className="status-text">
             {connectionStatus === 'connected' ? 'Connected' : connectionStatus === 'connecting' ? 'Connecting...' : 'Disconnected'}
           </span>
-          <div className="user-info">
-            <span className="user-display-name">{user.displayName}</span>
-            <span className={`user-role-badge user-role-badge--${user.role}`}>{user.role}</span>
-          </div>
+          <span className={`user-role-badge user-role-badge--${user.role}`}>{user.role}</span>
           {isAdmin && (
-            <button className="debug-btn" onClick={loadTestData} title="Load test data for debugging">
+            <button className="debug-btn" onClick={loadTestData} title="Load test data">
               Test Data
             </button>
           )}
-          <button className="logout-btn" onClick={logout} title="Deconectare">
-            Iesire
-          </button>
+          <button className="logout-btn" onClick={logout}>Sign Out</button>
         </div>
       </header>
 
@@ -331,83 +346,155 @@ function App() {
         </div>
       )}
 
-      <div className="app-tabs">
-        <button
-          className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
-          onClick={() => setActiveTab('browser')}
-        >
-          Tag Browser & Subscriptii
-        </button>
-        {isAdmin && (
-          <button
-            className={`tab-btn ${activeTab === 'mqtt' ? 'active' : ''}`}
-            onClick={() => setActiveTab('mqtt')}
-          >
-            MQTT Sparkplug B
-          </button>
-        )}
-        <button
-          className={`tab-btn ${activeTab === 'stats' ? 'active' : ''}`}
-          onClick={() => setActiveTab('stats')}
-        >
-          Statistici
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'metadata' ? 'active' : ''}`}
-          onClick={() => setActiveTab('metadata')}
-        >
-          Metadate Echipamente
-        </button>
-      </div>
-
-      {activeTab === 'browser' && (
-        <div className="app-container">
-          <div className="browser-section">
-            <TagBrowser
-              tags={tags}
-              servers={servers}
-              selectedServerId={selectedServerId}
-              onServerChange={handleServerChange}
-              onSelectTags={handleSelectTags}
-              onRebrowse={handleRebrowse}
-              onAddServer={handleAddServer}
-              onDeleteServer={handleDeleteServer}
-              isLoading={isLoading}
-            />
-          </div>
-          <div className="subscriptions-section">
-            <SubscriptionManager
-              subscriptions={subscriptions}
-              onUnsubscribe={handleUnsubscribe}
-              onUnsubscribeAll={handleUnsubscribeAll}
-            />
+      {activeTab === null ? (
+        <div className="nav-dashboard">
+          <p className="nav-dashboard-subtitle">Select a module to get started</p>
+          <div className="nav-tiles-grid">
+            <div className="ntg-row">
+              <button className="nav-tile-card" onClick={() => setActiveTab('browser')}>
+                <span className="ntc-icon">⊞</span>
+                <span className="ntc-label">Tag Browser</span>
+              </button>
+              {isAdmin && (
+                <button className="nav-tile-card" onClick={() => setActiveTab('mqtt')}>
+                  <span className="ntc-icon">⟁</span>
+                  <span className="ntc-label">MQTT Sparkplug B</span>
+                </button>
+              )}
+              {isAdmin && (
+                <button className="nav-tile-card" onClick={() => setActiveTab('mqtt-json')}>
+                  <span className="ntc-icon">{'{}'}</span>
+                  <span className="ntc-label">MQTT JSON</span>
+                </button>
+              )}
+            </div>
+            <div className="ntg-row">
+              <button className="nav-tile-card" onClick={() => setActiveTab('stats')}>
+                <span className="ntc-icon">▦</span>
+                <span className="ntc-label">Statistics</span>
+              </button>
+              <button className="nav-tile-card" onClick={() => setActiveTab('metadata')}>
+                <span className="ntc-icon">☰</span>
+                <span className="ntc-label">Equipment Metadata</span>
+              </button>
+              <button className="nav-tile-card" onClick={() => setActiveTab('synoptic')}>
+                <span className="ntc-icon">⌗</span>
+                <span className="ntc-label">Synoptic (proto)</span>
+              </button>
+              {isAdmin && (
+                <button className="nav-tile-card" onClick={() => setActiveTab('filters')}>
+                  <span className="ntc-icon">▽</span>
+                  <span className="ntc-label">Tag Filtering</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      )}
+      ) : (
+        <>
+          <nav className="nav-bar-compact">
+            <button className={`nbc-tile ${activeTab === 'browser' ? 'active' : ''}`} onClick={() => setActiveTab('browser')}>
+              <span>⊞</span> Tag Browser
+            </button>
+            {isAdmin && (
+              <button className={`nbc-tile ${activeTab === 'mqtt' ? 'active' : ''}`} onClick={() => setActiveTab('mqtt')}>
+                <span>⟁</span> MQTT Sparkplug B
+              </button>
+            )}
+            {isAdmin && (
+              <button className={`nbc-tile ${activeTab === 'mqtt-json' ? 'active' : ''}`} onClick={() => setActiveTab('mqtt-json')}>
+                <span>{'{}'}</span> MQTT JSON
+              </button>
+            )}
+            <button className={`nbc-tile ${activeTab === 'stats' ? 'active' : ''}`} onClick={() => setActiveTab('stats')}>
+              <span>▦</span> Statistics
+            </button>
+            <button className={`nbc-tile ${activeTab === 'metadata' ? 'active' : ''}`} onClick={() => setActiveTab('metadata')}>
+              <span>☰</span> Equipment Metadata
+            </button>
+            <button className={`nbc-tile ${activeTab === 'synoptic' ? 'active' : ''}`} onClick={() => setActiveTab('synoptic')}>
+              <span>⌗</span> Synoptic (proto)
+            </button>
+            {isAdmin && (
+              <button className={`nbc-tile ${activeTab === 'filters' ? 'active' : ''}`} onClick={() => setActiveTab('filters')}>
+                <span>▽</span> Tag Filtering
+              </button>
+            )}
+            <button className="nbc-home" onClick={() => setActiveTab(null)} title="Back to dashboard">⌂</button>
+          </nav>
 
-      {activeTab === 'mqtt' && isAdmin && (
-        <div className="app-container-full">
-          <MqttSparkplugB
-            subscriptions={subscriptions}
-            onSendConversion={handleSendConversion}
-            isLoading={isSendingConversion}
-          />
-        </div>
-      )}
+          {activeTab === 'browser' && (
+            <div className="app-container">
+              <div className="browser-section">
+                <TagBrowser
+                  tags={tags}
+                  servers={servers}
+                  selectedServerId={selectedServerId}
+                  onServerChange={handleServerChange}
+                  onSelectTags={handleSelectTags}
+                  onRebrowse={handleRebrowse}
+                  onAddServer={handleAddServer}
+                  onDeleteServer={handleDeleteServer}
+                  isLoading={isLoading}
+                />
+              </div>
+              <div className="subscriptions-section">
+                <SubscriptionManager
+                  subscriptions={subscriptions}
+                  onUnsubscribe={handleUnsubscribe}
+                  onUnsubscribeAll={handleUnsubscribeAll}
+                />
+              </div>
+            </div>
+          )}
 
-      {activeTab === 'stats' && (
-        <div className="app-container-full">
-          <StatsPanel
-            subscriptions={subscriptions}
-            totalUpdates={totalUpdates}
-            updatesPerSecond={updatesPerSecond}
-            sessionStart={sessionStart}
-          />
-        </div>
-      )}
+          {activeTab === 'mqtt' && isAdmin && (
+            <div className="app-container-full">
+              <MqttSparkplugB
+                subscriptions={subscriptions}
+                onSendConversion={handleSendConversion}
+                isLoading={isSendingConversion}
+              />
+            </div>
+          )}
 
-      {activeTab === 'metadata' && (
-        <MetadataManager subscriptions={subscriptions} wsClient={wsClient} />
+          {activeTab === 'mqtt-json' && isAdmin && (
+            <div className="app-container-full">
+              <MqttJsonPublisher
+                subscriptions={subscriptions}
+                onSendConfig={handleSendJsonMqtt}
+                isLoading={isSendingJsonMqtt}
+              />
+            </div>
+          )}
+
+          {activeTab === 'stats' && (
+            <div className="app-container-full">
+              <StatsPanel
+                subscriptions={subscriptions}
+                totalUpdates={totalUpdates}
+                updatesPerSecond={updatesPerSecond}
+                sessionStart={sessionStart}
+              />
+            </div>
+          )}
+
+          {activeTab === 'metadata' && (
+            <MetadataManager subscriptions={subscriptions} wsClient={wsClient} token={token ?? ''} />
+          )}
+
+          {activeTab === 'synoptic' && (
+            <div className="app-container-full">
+              <SynopticPrototype subscriptions={subscriptions} wsClient={wsClient} sparkplugTagIds={sparkplugTagIds} />
+            </div>
+          )}
+
+          {activeTab === 'filters' && isAdmin && (
+            <div className="app-container-full">
+              <TagFilterManager subscriptions={subscriptions} wsClient={wsClient} />
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -26,14 +26,14 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
   return (
     <div className="subscription-manager">
       <div className="subscriptions-header">
-        <h2>Subscriptii Active</h2>
+        <h2>Active Subscriptions</h2>
         {isAdmin && subscriptions.length > 0 && (
           <button
             className="clear-all-btn"
             onClick={onUnsubscribeAll}
-            title="Sterge toate subscriptiile"
+            title="Remove all subscriptions"
           >
-            Sterge Toate
+            Clear All
           </button>
         )}
       </div>
@@ -43,19 +43,19 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
           <span className="stat-value">{activeSubscriptions}</span>
         </div>
         <div className="stat servers">
-          <span className="stat-label">Servere:</span>
+          <span className="stat-label">Servers:</span>
           <span className="stat-value">{servers.length}</span>
         </div>
         {errorSubscriptions > 0 && (
           <div className="stat error">
-            <span className="stat-label">Erori:</span>
+            <span className="stat-label">Errors:</span>
             <span className="stat-value">{errorSubscriptions}</span>
           </div>
         )}
       </div>
 
       {subscriptions.length === 0 ? (
-        <p className="no-subscriptions">Nu exista subscriptii active</p>
+        <p className="no-subscriptions">No active subscriptions</p>
       ) : (
         <div className="subscriptions-list">
           {servers.map(serverId => {
@@ -67,7 +67,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
               <div key={serverId} className="server-group">
                 <div className="server-group-header">
                   <span className="server-group-badge">{serverName}</span>
-                  <span className="server-group-count">{serverSubs.length} tag(uri)</span>
+                  <span className="server-group-count">{serverSubs.length} tag(s)</span>
                 </div>
                 {serverSubs.map(subscription => (
                   <div
@@ -83,7 +83,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
                         <button
                           className="unsubscribe-btn"
                           onClick={() => onUnsubscribe(subscription.tagId, subscription.serverId)}
-                          title="Dezaboneaza"
+                          title="Unsubscribe"
                         >
                           ✕
                         </button>
@@ -98,7 +98,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
                       </div>
                       {subscription.lastValue !== undefined && (
                         <div className="detail">
-                          <span className="detail-label">Ultima valoare:</span>
+                          <span className="detail-label">Last value:</span>
                           <span className="detail-value">
                             {typeof subscription.lastValue === 'object'
                               ? JSON.stringify(subscription.lastValue)
@@ -108,7 +108,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
                       )}
                       {subscription.timestamp && (
                         <div className="detail">
-                          <span className="detail-label">Actualizat:</span>
+                          <span className="detail-label">Updated:</span>
                           <span className="detail-value">
                             {new Date(subscription.timestamp).toLocaleTimeString()}
                           </span>
@@ -116,7 +116,7 @@ export const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
                       )}
                       {subscription.updateCount !== undefined && subscription.updateCount > 0 && (
                         <div className="detail">
-                          <span className="detail-label">Actualizari:</span>
+                          <span className="detail-label">Updates:</span>
                           <span className="detail-value">{subscription.updateCount}</span>
                         </div>
                       )}

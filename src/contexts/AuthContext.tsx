@@ -10,33 +10,43 @@ export interface User {
 
 interface AuthContextValue {
   user: User | null;
-  login: (username: string, password: string) => boolean;
+  token: string | null;
+  login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
 }
 
-const CREDENTIALS: Record<string, { password: string; role: Role; displayName: string }> = {
-  admin: { password: 'admin123', role: 'admin', displayName: 'Administrator' },
-  operator: { password: 'op123', role: 'operator', displayName: 'Operator' },
-};
+const LOGIN_URL = 'http://localhost:1880/api/auth/login';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(null);
 
-  const login = (username: string, password: string): boolean => {
-    const entry = CREDENTIALS[username.toLowerCase()];
-    if (entry && entry.password === password) {
-      setUser({ username: username.toLowerCase(), role: entry.role, displayName: entry.displayName });
+  const login = async (username: string, password: string): Promise<boolean> => {
+    try {
+      const res = await fetch(LOGIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!res.ok) return false;
+      const data: { token: string; role: Role; displayName: string } = await res.json();
+      setToken(data.token);
+      setUser({ username: username.toLowerCase(), role: data.role, displayName: data.displayName });
       return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
-  const logout = () => setUser(null);
+  const logout = () => {
+    setUser(null);
+    setToken(null);
+  };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, token, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

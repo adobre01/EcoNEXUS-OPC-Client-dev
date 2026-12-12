@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Subscription, SparkplugTopicConfig } from '../types/index';
+import { Subscription, SparkplugPublishRequest } from '../types/index';
 import './MqttSparkplugB.css';
 
 interface ConfiguredTopic {
@@ -13,7 +13,7 @@ interface ConfiguredTopic {
 
 interface MqttSparkplugBProps {
   subscriptions: Subscription[];
-  onSendConversion: (topics: SparkplugTopicConfig[]) => void;
+  onSendConversion: (request: SparkplugPublishRequest) => void;
   isLoading: boolean;
 }
 
@@ -25,6 +25,13 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
   onSendConversion,
   isLoading,
 }) => {
+  const [brokerUrl, setBrokerUrl] = useState('localhost');
+  const [brokerPort, setBrokerPort] = useState('1883');
+  const [clientId, setClientId] = useState('econexus-sparkplug-gw');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showCredentials, setShowCredentials] = useState(false);
+
   const [formGroupId, setFormGroupId] = useState('Factory1');
   const [formEdgeNodeId, setFormEdgeNodeId] = useState('Node-RED-GW');
   const [formDeviceId, setFormDeviceId] = useState('');
@@ -88,11 +95,20 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
   const handleSend = () => {
     const toSend = configuredTopics.filter(t => t.status === 'draft');
     if (toSend.length === 0) return;
-    onSendConversion(toSend.map(t => ({
-      id: t.id,
-      topic: `spBv1.0/${t.groupId}/DDATA/${t.edgeNodeId}/${t.deviceId}`,
-      selectedTagIds: t.selectedTagIds,
-    })));
+    onSendConversion({
+      broker: {
+        url: brokerUrl.trim(),
+        port: parseInt(brokerPort) || 1883,
+        clientId: clientId.trim(),
+        username: username || undefined,
+        password: password || undefined,
+      },
+      topics: toSend.map(t => ({
+        id: t.id,
+        topic: `spBv1.0/${t.groupId}/DDATA/${t.edgeNodeId}/${t.deviceId}`,
+        selectedTagIds: t.selectedTagIds,
+      })),
+    });
     setConfiguredTopics(prev => prev.map(t => t.status === 'draft' ? { ...t, status: 'sent' } : t));
   };
 
@@ -106,7 +122,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
           <h2>MQTT Sparkplug B Configuration</h2>
         </div>
         <div className="no-subscriptions-msg">
-          <p>Nu exista tag-uri abonate. Aboneaza-te la tag-uri in tab-ul OPC UA mai intai.</p>
+          <p>No subscribed tags. Subscribe to tags in the OPC UA tab first.</p>
         </div>
       </div>
     );
@@ -118,16 +134,49 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
         <h2>MQTT Sparkplug B Configuration</h2>
       </div>
 
+      <div className="mqtt-broker-section">
+        <div className="mqtt-panel-title">MQTT Broker</div>
+        <div className="mqtt-broker-row">
+          <div className="mqtt-field">
+            <label className="mqtt-field-label">Host</label>
+            <input className="mqtt-field-input" value={brokerUrl} onChange={e => setBrokerUrl(e.target.value)} placeholder="localhost" />
+          </div>
+          <div className="mqtt-field mqtt-field--narrow">
+            <label className="mqtt-field-label">Port</label>
+            <input className="mqtt-field-input" value={brokerPort} onChange={e => setBrokerPort(e.target.value)} placeholder="1883" />
+          </div>
+          <div className="mqtt-field">
+            <label className="mqtt-field-label">Client ID</label>
+            <input className="mqtt-field-input" value={clientId} onChange={e => setClientId(e.target.value)} placeholder="econexus-sparkplug-gw" />
+          </div>
+          <button className="mqtt-creds-toggle" onClick={() => setShowCredentials(v => !v)}>
+            {showCredentials ? '▲' : '▼'} Authentication
+          </button>
+        </div>
+        {showCredentials && (
+          <div className="mqtt-broker-row mqtt-broker-row--creds">
+            <div className="mqtt-field">
+              <label className="mqtt-field-label">Username</label>
+              <input className="mqtt-field-input" value={username} onChange={e => setUsername(e.target.value)} placeholder="optional" />
+            </div>
+            <div className="mqtt-field">
+              <label className="mqtt-field-label">Password</label>
+              <input className="mqtt-field-input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="optional" />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="mqtt-main">
         {/* STANGA: selectie taguri */}
         <div className="mqtt-tags-panel">
           <div className="mqtt-panel-title">
-            Taguri Abonate OPC UA
+            Subscribed OPC UA Tags
             {formSelectedTags.size > 0 && (
-              <span className="mqtt-panel-selected">{formSelectedTags.size} selectate</span>
+              <span className="mqtt-panel-selected">{formSelectedTags.size} selected</span>
             )}
           </div>
-          <p className="mqtt-tags-hint">Selecteaza individual sau pe tot serverul</p>
+          <p className="mqtt-tags-hint">Select individually or by server</p>
           <div className="mqtt-tags-scroll">
             {serverGroups.map(([serverId, { serverName, tags }]) => {
               const tagIds = tags.map(t => t.tagId);
@@ -176,7 +225,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
 
         {/* DREAPTA: constructor topic */}
         <div className="mqtt-builder-panel">
-          <div className="mqtt-panel-title">Configurare Topic Sparkplug B</div>
+          <div className="mqtt-panel-title">Sparkplug B Topic Configuration</div>
           <div className="mqtt-builder-form">
             <div className="mqtt-field-group">
               <div className="mqtt-field">
@@ -186,7 +235,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
                   type="text"
                   value={formGroupId}
                   onChange={e => setFormGroupId(e.target.value)}
-                  placeholder="ex: Factory1"
+                  placeholder="e.g.: Factory1"
                 />
               </div>
               <div className="mqtt-field">
@@ -196,7 +245,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
                   type="text"
                   value={formEdgeNodeId}
                   onChange={e => setFormEdgeNodeId(e.target.value)}
-                  placeholder="ex: Node-RED-GW"
+                  placeholder="e.g.: Node-RED-GW"
                 />
               </div>
               <div className="mqtt-field">
@@ -206,7 +255,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
                   type="text"
                   value={formDeviceId}
                   onChange={e => setFormDeviceId(e.target.value)}
-                  placeholder="ex: PLC2"
+                  placeholder="e.g.: PLC2"
                 />
               </div>
             </div>
@@ -215,13 +264,13 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
               <span className="mqtt-preview-label">Topic preview:</span>
               {topicPreview
                 ? <code className="mqtt-preview-value">{topicPreview}</code>
-                : <span className="mqtt-preview-placeholder">spBv1.0/ ... completati campurile</span>
+                : <span className="mqtt-preview-placeholder">spBv1.0/ ... fill in the fields above</span>
               }
             </div>
 
             {formSelectedTags.size > 0 && (
               <div className="mqtt-selection-summary">
-                <span className="summary-active">{formSelectedTags.size} tag(uri) selectate</span>
+                <span className="summary-active">{formSelectedTags.size} tag(s) selected</span>
               </div>
             )}
 
@@ -230,7 +279,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
               onClick={handleAddTopic}
               disabled={!canAdd || isLoading}
             >
-              + Adauga Topic
+              + Add Topic
             </button>
           </div>
         </div>
@@ -239,7 +288,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
       {/* TOPICURI CONFIGURATE */}
       {configuredTopics.length > 0 && (
         <div className="mqtt-configured-section">
-          <div className="mqtt-panel-title">Topicuri Configurate ({configuredTopics.length})</div>
+          <div className="mqtt-panel-title">Configured Topics ({configuredTopics.length})</div>
           <div className="mqtt-configured-list">
             {configuredTopics.map((t, i) => {
               const fullTopic = `spBv1.0/${t.groupId}/DDATA/${t.edgeNodeId}/${t.deviceId}`;
@@ -247,15 +296,15 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
                 <div key={t.id} className={`mqtt-configured-row mqtt-configured-row--${t.status}`}>
                   <span className="mqtt-configured-index">#{i + 1}</span>
                   <code className="mqtt-configured-topic" title={fullTopic}>{fullTopic}</code>
-                  <span className="mqtt-configured-tags">{t.selectedTagIds.length} tag(uri)</span>
+                  <span className="mqtt-configured-tags">{t.selectedTagIds.length} tag(s)</span>
                   <span className={`mqtt-status-badge mqtt-status-badge--${t.status}`}>
-                    {t.status === 'sent' ? '✓ Trimis' : 'Draft'}
+                    {t.status === 'sent' ? '✓ Sent' : 'Draft'}
                   </span>
                   <button
                     className="mqtt-remove-btn"
                     onClick={() => removeTopic(t.id)}
                     disabled={isLoading}
-                    title="Sterge topic"
+                    title="Remove topic"
                   >
                     ✕
                   </button>
@@ -269,9 +318,9 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
       <div className="mqtt-footer">
         <span className="send-info">
           {draftCount > 0
-            ? `${draftCount} topic(uri) gata de trimis`
+            ? `${draftCount} topic(s) ready to send`
             : configuredTopics.length > 0
-              ? 'Toate topicurile au fost trimise'
+              ? 'All topics have been sent'
               : ''}
         </span>
         <button
@@ -279,7 +328,7 @@ export const MqttSparkplugB: React.FC<MqttSparkplugBProps> = ({
           onClick={handleSend}
           disabled={draftCount === 0 || isLoading}
         >
-          {isLoading ? 'Se trimite...' : `Send Topics (${draftCount})`}
+          {isLoading ? 'Sending...' : `Send Topics (${draftCount})`}
         </button>
       </div>
     </div>

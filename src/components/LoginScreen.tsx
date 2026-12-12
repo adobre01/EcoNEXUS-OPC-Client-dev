@@ -8,11 +8,16 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isLoading, setIsLoading] = React.useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!login(username, password)) {
-      setError('Utilizator sau parola incorecta.');
+    setIsLoading(true);
+    const ok = await login(username, password);
+    setIsLoading(false);
+    if (!ok) {
+      setError('Invalid credentials.');
     }
   };
 
@@ -26,7 +31,7 @@ export const LoginScreen: React.FC = () => {
         <p className="login-subtitle">OPC UA Client — Node-RED Interface</p>
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-field">
-            <label className="login-label">Utilizator</label>
+            <label className="login-label">Username</label>
             <input
               className="login-input"
               type="text"
@@ -38,7 +43,7 @@ export const LoginScreen: React.FC = () => {
             />
           </div>
           <div className="login-field">
-            <label className="login-label">Parola</label>
+            <label className="login-label">Password</label>
             <input
               className="login-input"
               type="password"
@@ -48,7 +53,9 @@ export const LoginScreen: React.FC = () => {
             />
           </div>
           {error && <div className="login-error">{error}</div>}
-          <button className="login-btn" type="submit">Autentificare</button>
+          <button className="login-btn" type="submit" disabled={isLoading}>
+            {isLoading ? 'Signing in...' : 'Sign In'}
+          </button>
         </form>
       </div>
     </div>

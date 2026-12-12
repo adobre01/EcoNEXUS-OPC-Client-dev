@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { EquipmentRecord, EquipmentGeneralData, EquipmentType, Subscription } from '../types';
+import { EquipmentRecord, EquipmentGeneralData, EquipmentType, Subscription, TagMapping } from '../types';
 import { WebSocketClient } from '../utils/websocketClient';
+import { EquipmentSvg } from './EquipmentSvg';
 import './MetadataManager.css';
 
 
@@ -15,246 +16,347 @@ interface FieldConfig {
 }
 
 const EQUIPMENT_TYPES: EquipmentType[] = [
-  'Pompă', 'Suflantă', 'Convertizor de Frecvență (CSF)', 'Aerator',
-  'Electrovalvă', 'Traductor de Nivel', 'Senzor de Presiune', 'Debitmetru',
-  'Analizor de Rețea Electrică', 'Dozator Clor', 'Detector Clor în Aer',
-  'PLC / RTU', 'HMI (Panou Operator)', 'UPS / Acumulator', 'Panou Solar',
+  'Pump', 'Blower', 'Frequency Converter (VFD)', 'Aerator',
+  'Motorized Valve', 'Level Transmitter', 'Pressure Sensor', 'Flow Meter',
+  'Electrical Network Analyzer', 'Chlorine Dosing Unit', 'Chlorine Gas Detector',
+  'PLC / RTU', 'HMI (Operator Panel)', 'UPS / Battery', 'Solar Panel',
 ];
 
-// ── CÂMPURI GENERALE (comune tuturor echipamentelor) ──────────────────────
 const GENERAL_FIELDS: FieldConfig[] = [
-  { key: 'cod',                 label: 'Cod',                    type: 'text',  placeholder: 'Identificator unic' },
-  { key: 'etichetaEchipament',  label: 'Etichetă Echipament',    type: 'text',  placeholder: 'Barcode / etichetă fizică' },
-  { key: 'denumire',            label: 'Denumire',               type: 'text',  placeholder: 'Denumire completă', span: true },
-  { key: 'pozitieSchema',       label: 'Poziție Schemă',         type: 'text',  placeholder: 'ex. P1SF, V3, FIT-01' },
-  { key: 'locatie',             label: 'Locație',                type: 'text',  placeholder: 'Locație fizică în stație' },
-  { key: 'sistem',              label: 'Sistem',                 type: 'text',  placeholder: 'ex. Sistem pompare' },
-  { key: 'grup',                label: 'Grup',                   type: 'text' },
-  { key: 'portofoliu',          label: 'Portofoliu',             type: 'text',  placeholder: 'ex. Investiții, PIU' },
-  { key: 'responsabil',         label: 'Responsabil',            type: 'text' },
-  { key: 'dataPunereFunctiune1', label: 'Data Punere în Funcțiune', type: 'date' },
-  { key: 'dataPunereFunctiune2', label: 'Data Repunere în Funcțiune', type: 'date' },
-  { key: 'gestiune',            label: 'Gestiune',               type: 'text' },
-  { key: 'grupa',               label: 'Grupă Contabilă',        type: 'text',  placeholder: 'ex. 2131' },
-  { key: 'subgrupa',            label: 'Subgrupă',               type: 'text' },
-  { key: 'codObInv',            label: 'Cod Ob. Inv.',           type: 'text' },
-  { key: 'serie',               label: 'Serie',                  type: 'text' },
-  { key: 'observatii',          label: 'Observații',             type: 'textarea', span: true },
+  { key: 'cod',                 label: 'Code',                     type: 'text',  placeholder: 'Unique identifier' },
+  { key: 'etichetaEchipament',  label: 'Equipment Tag',            type: 'text',  placeholder: 'Barcode / physical tag' },
+  { key: 'denumire',            label: 'Name',                     type: 'text',  placeholder: 'Full name', span: true },
+  { key: 'pozitieSchema',       label: 'Schema Position',          type: 'text',  placeholder: 'e.g. P1SF, V3, FIT-01' },
+  { key: 'locatie',             label: 'Location',                 type: 'text',  placeholder: 'Physical location in station' },
+  { key: 'sistem',              label: 'System',                   type: 'text',  placeholder: 'e.g. Pumping system' },
+  { key: 'grup',                label: 'Group',                    type: 'text' },
+  { key: 'portofoliu',          label: 'Portfolio',                type: 'text',  placeholder: 'e.g. Investments, PIU' },
+  { key: 'responsabil',         label: 'Responsible',              type: 'text' },
+  { key: 'dataPunereFunctiune1', label: 'Commissioning Date',      type: 'date' },
+  { key: 'dataPunereFunctiune2', label: 'Recommissioning Date',    type: 'date' },
+  { key: 'gestiune',            label: 'Asset Management',         type: 'text' },
+  { key: 'grupa',               label: 'Accounting Group',         type: 'text',  placeholder: 'e.g. 2131' },
+  { key: 'subgrupa',            label: 'Subgroup',                 type: 'text' },
+  { key: 'codObInv',            label: 'Inv. Object Code',         type: 'text' },
+  { key: 'serie',               label: 'Serial No.',               type: 'text' },
+  { key: 'observatii',          label: 'Notes',                    type: 'textarea', span: true },
 ];
 
 const FABRICATIE_FIELDS: FieldConfig[] = [
-  { key: 'fabricant',       label: 'Fabricant',         type: 'text', placeholder: 'ex. Grundfos, Siemens, Endress+Hauser' },
-  { key: 'anFabricatie',    label: 'An Fabricație',     type: 'text', placeholder: 'ex. 2022' },
-  { key: 'modelFabricatie', label: 'Model',             type: 'text', placeholder: 'ex. CM5-4' },
-  { key: 'serieFabricatie', label: 'Serie Fabricație',  type: 'text' },
+  { key: 'fabricant',       label: 'Manufacturer',         type: 'text', placeholder: 'e.g. Grundfos, Siemens, Endress+Hauser' },
+  { key: 'anFabricatie',    label: 'Year of Manufacture',  type: 'text', placeholder: 'e.g. 2022' },
+  { key: 'modelFabricatie', label: 'Model',                type: 'text', placeholder: 'e.g. CM5-4' },
+  { key: 'serieFabricatie', label: 'Manufacturing Serial', type: 'text' },
 ];
 
 const COSTURI_FIELDS: FieldConfig[] = [
-  { key: 'zona',     label: 'Zonă',                      type: 'text' },
-  { key: 'purtator', label: 'Purtător (Centru de Cost)', type: 'text' },
+  { key: 'zona',     label: 'Zone',         type: 'text' },
+  { key: 'purtator', label: 'Cost Centre',  type: 'text' },
 ];
 
 const DOCUMENTE_FIELDS: FieldConfig[] = [
-  { key: 'furnizor',       label: 'Furnizor',                   type: 'text' },
-  { key: 'distribuitor',   label: 'Distribuitor',               type: 'text' },
-  { key: 'telefonService', label: 'Telefon Service',            type: 'text' },
-  { key: 'nrContract',     label: 'Nr. Contract',               type: 'text' },
-  { key: 'garantieExpira', label: 'Garanție Expiră',            type: 'date' },
-  { key: 'manualTehnicUrl', label: 'Manual Tehnic (URL / Cale)', type: 'text', span: true },
-  { key: 'codDocFurn',     label: 'Cod Doc. Furnizor',          type: 'text' },
-  { key: 'nrDocFurn',      label: 'Nr. Doc. Furnizor',          type: 'text' },
-  { key: 'dataDocFurn',    label: 'Data Doc. Furnizor',         type: 'date' },
-  { key: 'codDocPF',       label: 'Cod Doc. Punere în Funcțiune', type: 'text' },
-  { key: 'nrDocPF',        label: 'Nr. Doc. Punere în Funcțiune', type: 'text' },
-  { key: 'dataDocPF',      label: 'Data Doc. Punere în Funcțiune', type: 'date' },
-  { key: 'codDocMiscare',  label: 'Cod Doc. Mișcare',           type: 'text' },
-  { key: 'nrDocMiscare',   label: 'Nr. Doc. Mișcare',           type: 'text' },
-  { key: 'dataDocMiscare', label: 'Data Doc. Mișcare',          type: 'date' },
+  { key: 'furnizor',        label: 'Supplier',                     type: 'text' },
+  { key: 'distribuitor',    label: 'Distributor',                  type: 'text' },
+  { key: 'telefonService',  label: 'Service Phone',                type: 'text' },
+  { key: 'nrContract',      label: 'Contract No.',                 type: 'text' },
+  { key: 'garantieExpira',  label: 'Warranty Expires',             type: 'date' },
+  { key: 'manualTehnicUrl', label: 'Technical Manual (URL / Path)', type: 'text', span: true },
+  { key: 'pidDocumentUrl',  label: 'P&ID Document (URL)',          type: 'text', span: true },
+  { key: 'codDocFurn',      label: 'Supplier Doc. Code',           type: 'text' },
+  { key: 'nrDocFurn',       label: 'Supplier Doc. No.',            type: 'text' },
+  { key: 'dataDocFurn',     label: 'Supplier Doc. Date',           type: 'date' },
+  { key: 'codDocPF',        label: 'Commissioning Doc. Code',      type: 'text' },
+  { key: 'nrDocPF',         label: 'Commissioning Doc. No.',       type: 'text' },
+  { key: 'dataDocPF',       label: 'Commissioning Doc. Date',      type: 'date' },
+  { key: 'codDocMiscare',   label: 'Movement Doc. Code',           type: 'text' },
+  { key: 'nrDocMiscare',    label: 'Movement Doc. No.',            type: 'text' },
+  { key: 'dataDocMiscare',  label: 'Movement Doc. Date',           type: 'date' },
 ];
 
-// ── CÂMPURI SPECIFICE PE TIP ECHIPAMENT ──────────────────────────────────
 const EQUIPMENT_SCHEMAS: Partial<Record<EquipmentType, FieldConfig[]>> = {
-  'Pompă': [
-    { key: 'tipPompa',         label: 'Tip Pompă',               type: 'text',   placeholder: 'ex. Centrifugă multietajată' },
-    { key: 'qNominal',         label: 'Q Nominal',               type: 'number', unit: 'm³/h' },
-    { key: 'hNominal',         label: 'H Nominal',               type: 'number', unit: 'mCA' },
-    { key: 'putereMotor',      label: 'Putere Motor',            type: 'number', unit: 'kW' },
-    { key: 'randamentNominal', label: 'Randament Nominal',       type: 'number', unit: '%' },
-    { key: 'turatieNominala',  label: 'Turație Nominală',        type: 'number', unit: 'rpm' },
-    { key: 'tensiuneAlimentare', label: 'Tensiune Alimentare',   type: 'number', unit: 'V' },
-    { key: 'curentNominal',    label: 'Curent Nominal',          type: 'number', unit: 'A' },
-    { key: 'frecventaNominala', label: 'Frecvență Nominală',     type: 'number', unit: 'Hz' },
-    { key: 'gradProtectieMotor', label: 'Grad Protecție Motor',  type: 'text',   placeholder: 'ex. IP55' },
-    { key: 'clasaIzolatie',    label: 'Clasă Izolație',          type: 'text',   placeholder: 'ex. F' },
-    { key: 'regimFunctionare', label: 'Regim Funcționare',       type: 'select', options: ['S1', 'S2', 'S3', 'S4', 'S5'] },
-    { key: 'dnAspiratie',      label: 'DN Aspirație',            type: 'number', unit: 'mm' },
-    { key: 'dnRefulare',       label: 'DN Refulare',             type: 'number', unit: 'mm' },
-    { key: 'materialCarcasa',  label: 'Material Carcasă',        type: 'text',   placeholder: 'ex. Fontă / Inox' },
-    { key: 'termistorMontat',  label: 'Termistor Montat',        type: 'boolean' },
-    { key: 'cuConvertizorFrec', label: 'Cu Convertizor Frecvență', type: 'boolean' },
-    { key: 'oreMaximeRevizie', label: 'Ore Maxime Revizie',      type: 'number', unit: 'ore' },
+  'Pump': [
+    { key: 'tipPompa',          label: 'Pump Type',               type: 'text',   placeholder: 'e.g. Multi-stage centrifugal' },
+    { key: 'qNominal',          label: 'Q Nominal',               type: 'number', unit: 'm³/h' },
+    { key: 'hNominal',          label: 'H Nominal',               type: 'number', unit: 'mWC' },
+    { key: 'putereMotor',       label: 'Motor Power',             type: 'number', unit: 'kW' },
+    { key: 'randamentNominal',  label: 'Nominal Efficiency',      type: 'number', unit: '%' },
+    { key: 'turatieNominala',   label: 'Nominal Speed',           type: 'number', unit: 'rpm' },
+    { key: 'tensiuneAlimentare', label: 'Supply Voltage',         type: 'number', unit: 'V' },
+    { key: 'curentNominal',     label: 'Nominal Current',         type: 'number', unit: 'A' },
+    { key: 'frecventaNominala', label: 'Nominal Frequency',       type: 'number', unit: 'Hz' },
+    { key: 'gradProtectieMotor', label: 'Motor Protection Grade', type: 'text',   placeholder: 'e.g. IP55' },
+    { key: 'clasaIzolatie',     label: 'Insulation Class',        type: 'text',   placeholder: 'e.g. F' },
+    { key: 'regimFunctionare',  label: 'Operating Mode',          type: 'select', options: ['S1', 'S2', 'S3', 'S4', 'S5'] },
+    { key: 'dnAspiratie',       label: 'DN Suction',              type: 'number', unit: 'mm' },
+    { key: 'dnRefulare',        label: 'DN Discharge',            type: 'number', unit: 'mm' },
+    { key: 'materialCarcasa',   label: 'Housing Material',        type: 'text',   placeholder: 'e.g. Cast iron / Stainless' },
+    { key: 'termistorMontat',   label: 'Thermistor Installed',    type: 'boolean' },
+    { key: 'cuConvertizorFrec', label: 'With VFD',                type: 'boolean' },
+    { key: 'oreMaximeRevizie',  label: 'Max Hours to Service',    type: 'number', unit: 'hours' },
   ],
-  'Suflantă': [
-    { key: 'tipSuflanta',      label: 'Tip Suflantă',            type: 'text',   placeholder: 'ex. Roots' },
-    { key: 'debitAerNominal',  label: 'Debit Aer Nominal',       type: 'number', unit: 'm³/h' },
-    { key: 'presiuneNominala', label: 'Presiune Nominală',       type: 'number', unit: 'mbar' },
-    { key: 'putereMotor',      label: 'Putere Motor',            type: 'number', unit: 'kW' },
-    { key: 'turatieNominala',  label: 'Turație Nominală',        type: 'number', unit: 'rpm' },
-    { key: 'tensiuneAlimentare', label: 'Tensiune Alimentare',   type: 'number', unit: 'V' },
-    { key: 'curentNominal',    label: 'Curent Nominal',          type: 'number', unit: 'A' },
-    { key: 'gradProtectie',    label: 'Grad Protecție',          type: 'text',   placeholder: 'ex. IP55' },
-    { key: 'nivelZgomot',      label: 'Nivel Zgomot',            type: 'number', unit: 'dB(A)' },
-    { key: 'filtruAerMontat',  label: 'Filtru Aer Montat',       type: 'boolean' },
+  'Blower': [
+    { key: 'tipSuflanta',      label: 'Blower Type',             type: 'text',   placeholder: 'e.g. Roots' },
+    { key: 'debitAerNominal',  label: 'Nominal Air Flow',        type: 'number', unit: 'm³/h' },
+    { key: 'presiuneNominala', label: 'Nominal Pressure',        type: 'number', unit: 'mbar' },
+    { key: 'putereMotor',      label: 'Motor Power',             type: 'number', unit: 'kW' },
+    { key: 'turatieNominala',  label: 'Nominal Speed',           type: 'number', unit: 'rpm' },
+    { key: 'tensiuneAlimentare', label: 'Supply Voltage',        type: 'number', unit: 'V' },
+    { key: 'curentNominal',    label: 'Nominal Current',         type: 'number', unit: 'A' },
+    { key: 'gradProtectie',    label: 'Protection Grade',        type: 'text',   placeholder: 'e.g. IP55' },
+    { key: 'nivelZgomot',      label: 'Noise Level',             type: 'number', unit: 'dB(A)' },
+    { key: 'filtruAerMontat',  label: 'Air Filter Installed',    type: 'boolean' },
   ],
-  'Convertizor de Frecvență (CSF)': [
-    { key: 'tipCSF',              label: 'Tip CSF',               type: 'text',   placeholder: 'ex. Siemens G120' },
-    { key: 'putereNominala',      label: 'Putere Nominală',       type: 'number', unit: 'kW' },
-    { key: 'curentNominalIesire', label: 'Curent Nominal Ieșire', type: 'number', unit: 'A' },
-    { key: 'tensiuneIntrare',     label: 'Tensiune Intrare',      type: 'number', unit: 'V' },
-    { key: 'frecventaIesireMax',  label: 'Frecvență Ieșire Max',  type: 'number', unit: 'Hz' },
-    { key: 'frecventaIesireMin',  label: 'Frecvență Ieșire Min',  type: 'number', unit: 'Hz' },
-    { key: 'gradProtectie',       label: 'Grad Protecție',        type: 'text',   placeholder: 'ex. IP20' },
-    { key: 'protocolComunicatie', label: 'Protocol Comunicație',  type: 'text',   placeholder: 'ex. Profibus / Profinet' },
-    { key: 'versiuneFirmware',    label: 'Versiune Firmware',     type: 'text' },
-    { key: 'tipControl',          label: 'Tip Control',           type: 'text',   placeholder: 'ex. Vector sensorless' },
+  'Frequency Converter (VFD)': [
+    { key: 'tipCSF',              label: 'VFD Type',               type: 'text',   placeholder: 'e.g. Siemens G120' },
+    { key: 'putereNominala',      label: 'Nominal Power',          type: 'number', unit: 'kW' },
+    { key: 'curentNominalIesire', label: 'Nominal Output Current', type: 'number', unit: 'A' },
+    { key: 'tensiuneIntrare',     label: 'Input Voltage',          type: 'number', unit: 'V' },
+    { key: 'frecventaIesireMax',  label: 'Max Output Frequency',   type: 'number', unit: 'Hz' },
+    { key: 'frecventaIesireMin',  label: 'Min Output Frequency',   type: 'number', unit: 'Hz' },
+    { key: 'gradProtectie',       label: 'Protection Grade',       type: 'text',   placeholder: 'e.g. IP20' },
+    { key: 'protocolComunicatie', label: 'Communication Protocol', type: 'text',   placeholder: 'e.g. Profibus / Profinet' },
+    { key: 'versiuneFirmware',    label: 'Firmware Version',       type: 'text' },
+    { key: 'tipControl',          label: 'Control Mode',           type: 'text',   placeholder: 'e.g. Sensorless vector' },
   ],
   'Aerator': [
-    { key: 'tipAerator',          label: 'Tip Aerator',           type: 'text',   placeholder: 'ex. Aerator de suprafață' },
-    { key: 'putereMotor',         label: 'Putere Motor',          type: 'number', unit: 'kW' },
-    { key: 'turatieMotor',        label: 'Turație Motor',         type: 'number', unit: 'rpm' },
-    { key: 'tensiuneAlimentare',  label: 'Tensiune Alimentare',   type: 'number', unit: 'V' },
-    { key: 'eficientaTransferO2', label: 'Eficiență Transfer O₂', type: 'number', unit: 'kgO₂/kWh' },
-    { key: 'gradProtectie',       label: 'Grad Protecție',        type: 'text',   placeholder: 'ex. IP68' },
+    { key: 'tipAerator',          label: 'Aerator Type',           type: 'text',   placeholder: 'e.g. Surface aerator' },
+    { key: 'putereMotor',         label: 'Motor Power',            type: 'number', unit: 'kW' },
+    { key: 'turatieMotor',        label: 'Motor Speed',            type: 'number', unit: 'rpm' },
+    { key: 'tensiuneAlimentare',  label: 'Supply Voltage',         type: 'number', unit: 'V' },
+    { key: 'eficientaTransferO2', label: 'O₂ Transfer Efficiency', type: 'number', unit: 'kgO₂/kWh' },
+    { key: 'gradProtectie',       label: 'Protection Grade',       type: 'text',   placeholder: 'e.g. IP68' },
   ],
-  'Electrovalvă': [
-    { key: 'tipValva',       label: 'Tip Valvă',              type: 'text',   placeholder: 'ex. Fluture / Sertar' },
-    { key: 'dn',             label: 'DN',                     type: 'number', unit: 'mm' },
-    { key: 'pn',             label: 'PN',                     type: 'number', unit: 'bar' },
-    { key: 'tipActionare',   label: 'Tip Acționare',          type: 'text',   placeholder: 'ex. Electric 24VDC' },
-    { key: 'tensiuneBobina', label: 'Tensiune Bobină',        type: 'number', unit: 'V' },
-    { key: 'timpManevra',    label: 'Timp Manevră',           type: 'number', unit: 's' },
-    { key: 'pozitieDefault', label: 'Poziție Default',        type: 'select', options: ['Închis', 'Deschis'] },
-    { key: 'gradProtectie',  label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP67' },
-    { key: 'materialCorp',   label: 'Material Corp',          type: 'text',   placeholder: 'ex. Fontă / Inox' },
-    { key: 'cuFeedback',     label: 'Cu Feedback Poziție',    type: 'boolean' },
+  'Motorized Valve': [
+    { key: 'tipValva',       label: 'Valve Type',           type: 'text',   placeholder: 'e.g. Butterfly / Gate' },
+    { key: 'dn',             label: 'DN',                   type: 'number', unit: 'mm' },
+    { key: 'pn',             label: 'PN',                   type: 'number', unit: 'bar' },
+    { key: 'tipActionare',   label: 'Actuator Type',        type: 'text',   placeholder: 'e.g. Electric 24VDC' },
+    { key: 'tensiuneBobina', label: 'Coil Voltage',         type: 'number', unit: 'V' },
+    { key: 'timpManevra',    label: 'Actuation Time',       type: 'number', unit: 's' },
+    { key: 'pozitieDefault', label: 'Default Position',     type: 'select', options: ['Closed', 'Open'] },
+    { key: 'gradProtectie',  label: 'Protection Grade',     type: 'text',   placeholder: 'e.g. IP67' },
+    { key: 'materialCorp',   label: 'Body Material',        type: 'text',   placeholder: 'e.g. Cast iron / Stainless' },
+    { key: 'cuFeedback',     label: 'With Position Feedback', type: 'boolean' },
   ],
-  'Traductor de Nivel': [
-    { key: 'tipPrincipiuMasura', label: 'Principiu Măsură',       type: 'text',   placeholder: 'ex. Hidrostatic, Radar, Ultrasonic' },
-    { key: 'gamaMasura',         label: 'Gamă Măsură',            type: 'number', unit: 'm' },
-    { key: 'semnalIesire',       label: 'Semnal Ieșire',          type: 'text',   placeholder: 'ex. 4-20 mA / 2 fire' },
-    { key: 'tensiuneAlim',       label: 'Tensiune Alimentare',    type: 'number', unit: 'V' },
-    { key: 'precizie',           label: 'Precizie',               type: 'number', unit: '% span' },
-    { key: 'rezolutie',          label: 'Rezoluție',              type: 'number', unit: 'mm' },
-    { key: 'gradProtectie',      label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP68' },
-    { key: 'gamaTempLucru',      label: 'Gamă Temperatură Lucru', type: 'text',   placeholder: 'ex. -40 … +80 °C' },
-    { key: 'certificareATEX',    label: 'Certificare ATEX',       type: 'text' },
-    { key: 'lungimeCablu',       label: 'Lungime Cablu',          type: 'number', unit: 'm' },
+  'Level Transmitter': [
+    { key: 'tipPrincipiuMasura', label: 'Measurement Principle',    type: 'text',   placeholder: 'e.g. Hydrostatic, Radar, Ultrasonic' },
+    { key: 'gamaMasura',         label: 'Measuring Range',          type: 'number', unit: 'm' },
+    { key: 'semnalIesire',       label: 'Output Signal',            type: 'text',   placeholder: 'e.g. 4-20 mA / 2-wire' },
+    { key: 'tensiuneAlim',       label: 'Supply Voltage',           type: 'number', unit: 'V' },
+    { key: 'precizie',           label: 'Accuracy',                 type: 'number', unit: '% span' },
+    { key: 'rezolutie',          label: 'Resolution',               type: 'number', unit: 'mm' },
+    { key: 'gradProtectie',      label: 'Protection Grade',         type: 'text',   placeholder: 'e.g. IP68' },
+    { key: 'gamaTempLucru',      label: 'Operating Temp. Range',    type: 'text',   placeholder: 'e.g. -40 … +80 °C' },
+    { key: 'certificareATEX',    label: 'ATEX Certification',       type: 'text' },
+    { key: 'lungimeCablu',       label: 'Cable Length',             type: 'number', unit: 'm' },
   ],
-  'Senzor de Presiune': [
-    { key: 'gamaMasura',        label: 'Gamă Măsură',            type: 'number', unit: 'bar' },
-    { key: 'semnalIesire',      label: 'Semnal Ieșire',          type: 'text',   placeholder: 'ex. 4-20 mA / 2 fire' },
-    { key: 'precizie',          label: 'Precizie (BFSL)',         type: 'number', unit: '% span' },
-    { key: 'repetabilitate',    label: 'Repetabilitate',          type: 'number', unit: '% span' },
-    { key: 'conexiuneProcess',  label: 'Conexiune Proces',        type: 'text',   placeholder: 'ex. G 1/4' },
-    { key: 'materialCarcasa',   label: 'Material Carcasă',        type: 'text',   placeholder: 'ex. Inox 316L' },
-    { key: 'tensiuneAlim',      label: 'Tensiune Alimentare',    type: 'number', unit: 'V' },
-    { key: 'gamaTempLucru',     label: 'Gamă Temperatură Lucru', type: 'text',   placeholder: 'ex. -40 … +80 °C' },
-    { key: 'gradProtectie',     label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP68' },
-    { key: 'lungimeCablu',      label: 'Lungime Cablu',          type: 'number', unit: 'm' },
+  'Pressure Sensor': [
+    { key: 'gamaMasura',        label: 'Measuring Range',          type: 'number', unit: 'bar' },
+    { key: 'semnalIesire',      label: 'Output Signal',            type: 'text',   placeholder: 'e.g. 4-20 mA / 2-wire' },
+    { key: 'precizie',          label: 'Accuracy (BFSL)',          type: 'number', unit: '% span' },
+    { key: 'repetabilitate',    label: 'Repeatability',            type: 'number', unit: '% span' },
+    { key: 'conexiuneProcess',  label: 'Process Connection',       type: 'text',   placeholder: 'e.g. G 1/4' },
+    { key: 'materialCarcasa',   label: 'Housing Material',         type: 'text',   placeholder: 'e.g. SS 316L' },
+    { key: 'tensiuneAlim',      label: 'Supply Voltage',           type: 'number', unit: 'V' },
+    { key: 'gamaTempLucru',     label: 'Operating Temp. Range',    type: 'text',   placeholder: 'e.g. -40 … +80 °C' },
+    { key: 'gradProtectie',     label: 'Protection Grade',         type: 'text',   placeholder: 'e.g. IP68' },
+    { key: 'lungimeCablu',      label: 'Cable Length',             type: 'number', unit: 'm' },
   ],
-  'Debitmetru': [
-    { key: 'tipDebitmetru',      label: 'Tip Debitmetru',         type: 'text',   placeholder: 'ex. Electromagnetic, Ultrasonic' },
-    { key: 'dn',                 label: 'DN',                     type: 'number', unit: 'mm' },
-    { key: 'gamaMasuraLs',       label: 'Gamă Măsură',            type: 'text',   placeholder: 'ex. 0 … 50 l/s' },
-    { key: 'semnalIesire',       label: 'Semnal Ieșire',          type: 'text',   placeholder: 'ex. 4-20 mA' },
-    { key: 'iesireImpuls',       label: 'Ieșire Impuls',          type: 'boolean' },
-    { key: 'valoareImpuls',      label: 'Valoare Impuls',         type: 'number', unit: 'm³/imp' },
-    { key: 'precizie',           label: 'Precizie',               type: 'number', unit: '% citire' },
-    { key: 'tensiuneAlim',       label: 'Tensiune Alimentare',    type: 'number', unit: 'V' },
-    { key: 'gradProtectie',      label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP68' },
-    { key: 'pn',                 label: 'PN',                     type: 'number', unit: 'bar' },
-    { key: 'materialTub',        label: 'Material Tub',           type: 'text',   placeholder: 'ex. Inox 316L' },
-    { key: 'protocolComunicatie', label: 'Protocol Comunicație',  type: 'text',   placeholder: 'ex. Modbus RTU' },
+  'Flow Meter': [
+    { key: 'tipDebitmetru',      label: 'Flow Meter Type',         type: 'text',   placeholder: 'e.g. Electromagnetic, Ultrasonic' },
+    { key: 'dn',                 label: 'DN',                      type: 'number', unit: 'mm' },
+    { key: 'gamaMasuraLs',       label: 'Measuring Range',         type: 'text',   placeholder: 'e.g. 0 … 50 l/s' },
+    { key: 'semnalIesire',       label: 'Output Signal',           type: 'text',   placeholder: 'e.g. 4-20 mA' },
+    { key: 'iesireImpuls',       label: 'Pulse Output',            type: 'boolean' },
+    { key: 'valoareImpuls',      label: 'Pulse Value',             type: 'number', unit: 'm³/imp' },
+    { key: 'precizie',           label: 'Accuracy',                type: 'number', unit: '% reading' },
+    { key: 'tensiuneAlim',       label: 'Supply Voltage',          type: 'number', unit: 'V' },
+    { key: 'gradProtectie',      label: 'Protection Grade',        type: 'text',   placeholder: 'e.g. IP68' },
+    { key: 'pn',                 label: 'PN',                      type: 'number', unit: 'bar' },
+    { key: 'materialTub',        label: 'Tube Material',           type: 'text',   placeholder: 'e.g. SS 316L' },
+    { key: 'protocolComunicatie', label: 'Communication Protocol', type: 'text',   placeholder: 'e.g. Modbus RTU' },
   ],
-  'Analizor de Rețea Electrică': [
-    { key: 'tipAnalizor',        label: 'Tip Analizor',           type: 'text',   placeholder: 'ex. PAC3200' },
-    { key: 'parametriMasurati',  label: 'Parametri Măsurați',     type: 'text',   placeholder: 'ex. U, I, P, Q, PF, Ep, Eq' },
-    { key: 'clasaPrecizie',      label: 'Clasă Precizie',         type: 'text',   placeholder: 'ex. Clasa 0.5' },
-    { key: 'gamaTensiune',       label: 'Gamă Tensiune',          type: 'text',   placeholder: 'ex. 57 … 690 V' },
-    { key: 'gamaCurent',         label: 'Gamă Curent',            type: 'text',   placeholder: 'ex. 1 … 5 (TC) A' },
-    { key: 'protocolComunicatie', label: 'Protocol Comunicație',  type: 'text',   placeholder: 'ex. Modbus TCP / Profibus' },
-    { key: 'gradProtectie',      label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP52 / IP20' },
-    { key: 'tensiuneAlim',       label: 'Tensiune Alimentare',    type: 'number', unit: 'V' },
+  'Electrical Network Analyzer': [
+    { key: 'tipAnalizor',        label: 'Analyzer Type',           type: 'text',   placeholder: 'e.g. PAC3200' },
+    { key: 'parametriMasurati',  label: 'Measured Parameters',     type: 'text',   placeholder: 'e.g. U, I, P, Q, PF, Ep, Eq' },
+    { key: 'clasaPrecizie',      label: 'Accuracy Class',          type: 'text',   placeholder: 'e.g. Class 0.5' },
+    { key: 'gamaTensiune',       label: 'Voltage Range',           type: 'text',   placeholder: 'e.g. 57 … 690 V' },
+    { key: 'gamaCurent',         label: 'Current Range',           type: 'text',   placeholder: 'e.g. 1 … 5 (TC) A' },
+    { key: 'protocolComunicatie', label: 'Communication Protocol', type: 'text',   placeholder: 'e.g. Modbus TCP / Profibus' },
+    { key: 'gradProtectie',      label: 'Protection Grade',        type: 'text',   placeholder: 'e.g. IP52 / IP20' },
+    { key: 'tensiuneAlim',       label: 'Supply Voltage',          type: 'number', unit: 'V' },
   ],
-  'Dozator Clor': [
-    { key: 'tipDozator',        label: 'Tip Dozator',            type: 'text',   placeholder: 'ex. Dozator gaz clor' },
-    { key: 'debitMax',          label: 'Debit Max',              type: 'number', unit: 'g/h' },
-    { key: 'debitMin',          label: 'Debit Min',              type: 'number', unit: 'g/h' },
-    { key: 'gamaReglaj',        label: 'Gamă Reglaj',            type: 'text',   placeholder: 'ex. 10 … 1000 g/h' },
-    { key: 'semnalComanda',     label: 'Semnal Comandă',         type: 'text',   placeholder: 'ex. 4-20 mA' },
-    { key: 'semnalFeedback',    label: 'Semnal Feedback',        type: 'text',   placeholder: 'ex. 4-20 mA' },
-    { key: 'tensiuneAlim',      label: 'Tensiune Alimentare',    type: 'text',   placeholder: 'ex. 230 AC' },
-    { key: 'gradProtectie',     label: 'Grad Protecție',         type: 'text',   placeholder: 'ex. IP54' },
-    { key: 'capacitateCilindru', label: 'Capacitate Cilindru',   type: 'number', unit: 'kg' },
+  'Chlorine Dosing Unit': [
+    { key: 'tipDozator',         label: 'Dosing Unit Type',        type: 'text',   placeholder: 'e.g. Chlorine gas dosing unit' },
+    { key: 'debitMax',           label: 'Max Flow',                type: 'number', unit: 'g/h' },
+    { key: 'debitMin',           label: 'Min Flow',                type: 'number', unit: 'g/h' },
+    { key: 'gamaReglaj',         label: 'Control Range',           type: 'text',   placeholder: 'e.g. 10 … 1000 g/h' },
+    { key: 'semnalComanda',      label: 'Command Signal',          type: 'text',   placeholder: 'e.g. 4-20 mA' },
+    { key: 'semnalFeedback',     label: 'Feedback Signal',         type: 'text',   placeholder: 'e.g. 4-20 mA' },
+    { key: 'tensiuneAlim',       label: 'Supply Voltage',          type: 'text',   placeholder: 'e.g. 230 AC' },
+    { key: 'gradProtectie',      label: 'Protection Grade',        type: 'text',   placeholder: 'e.g. IP54' },
+    { key: 'capacitateCilindru', label: 'Cylinder Capacity',       type: 'number', unit: 'kg' },
   ],
-  'Detector Clor în Aer': [
-    { key: 'gamaMasura',     label: 'Gamă Măsură',              type: 'text',   placeholder: 'ex. 0 … 5 ppm Cl₂' },
-    { key: 'pragAlarma',     label: 'Prag Alarmă',              type: 'number', unit: 'ppm' },
-    { key: 'tipSenzor',      label: 'Tip Senzor',               type: 'text',   placeholder: 'ex. Electrochimic' },
-    { key: 'semnalIesire',   label: 'Semnal Ieșire / Alarmă',   type: 'text',   placeholder: 'ex. Releu NO/NC' },
-    { key: 'intervalCalib',  label: 'Interval Calibrare',       type: 'number', unit: 'luni' },
-    { key: 'dataCalib',      label: 'Data Ultimei Calibrări',   type: 'date' },
-    { key: 'gradProtectie',  label: 'Grad Protecție',           type: 'text',   placeholder: 'ex. IP54' },
+  'Chlorine Gas Detector': [
+    { key: 'gamaMasura',     label: 'Measuring Range',             type: 'text',   placeholder: 'e.g. 0 … 5 ppm Cl₂' },
+    { key: 'pragAlarma',     label: 'Alarm Threshold',             type: 'number', unit: 'ppm' },
+    { key: 'tipSenzor',      label: 'Sensor Type',                 type: 'text',   placeholder: 'e.g. Electrochemical' },
+    { key: 'semnalIesire',   label: 'Output / Alarm Signal',       type: 'text',   placeholder: 'e.g. NO/NC Relay' },
+    { key: 'intervalCalib',  label: 'Calibration Interval',        type: 'number', unit: 'months' },
+    { key: 'dataCalib',      label: 'Last Calibration Date',       type: 'date' },
+    { key: 'gradProtectie',  label: 'Protection Grade',            type: 'text',   placeholder: 'e.g. IP54' },
   ],
   'PLC / RTU': [
-    { key: 'tipCPU',               label: 'Tip CPU',                       type: 'text',   placeholder: 'ex. Siemens S7-1200' },
-    { key: 'nrIntrariDigitale',    label: 'Nr. Intrări Digitale',          type: 'number', unit: 'buc' },
-    { key: 'nrIesiriDigitale',     label: 'Nr. Ieșiri Digitale',           type: 'number', unit: 'buc' },
-    { key: 'nrIntrariAnalogice',   label: 'Nr. Intrări Analogice',         type: 'number', unit: 'buc' },
-    { key: 'nrIesiriAnalogice',    label: 'Nr. Ieșiri Analogice',          type: 'number', unit: 'buc' },
-    { key: 'memorieProgram',       label: 'Memorie Program',               type: 'number', unit: 'bytes' },
-    { key: 'memorieDate',          label: 'Memorie Date',                  type: 'number', unit: 'bytes' },
-    { key: 'protocoaleCom',        label: 'Protocoale Comunicație',        type: 'text',   placeholder: 'ex. Profinet / Modbus / MPI', span: true },
-    { key: 'tensiuneAlimentare',   label: 'Tensiune Alimentare',           type: 'number', unit: 'V' },
-    { key: 'temperaturaLucru',     label: 'Temperatură Lucru',             type: 'text',   placeholder: 'ex. -30 … +50 °C' },
-    { key: 'versiuneSoftware',     label: 'Versiune Software',             type: 'text' },
-    { key: 'dataUltimaIncarcare',  label: 'Data Ultimei Încărcări Software', type: 'date' },
-    { key: 'tipModemGSM',          label: 'Tip Modem GSM',                 type: 'text' },
-    { key: 'nrSIM',                label: 'Nr. SIM',                       type: 'text' },
-    { key: 'operatorGSM',          label: 'Operator GSM',                  type: 'text' },
+    { key: 'tipCPU',               label: 'CPU Type',                      type: 'text',   placeholder: 'e.g. Siemens S7-1200' },
+    { key: 'nrIntrariDigitale',    label: 'No. Digital Inputs',            type: 'number', unit: 'pcs' },
+    { key: 'nrIesiriDigitale',     label: 'No. Digital Outputs',           type: 'number', unit: 'pcs' },
+    { key: 'nrIntrariAnalogice',   label: 'No. Analog Inputs',             type: 'number', unit: 'pcs' },
+    { key: 'nrIesiriAnalogice',    label: 'No. Analog Outputs',            type: 'number', unit: 'pcs' },
+    { key: 'memorieProgram',       label: 'Program Memory',                type: 'number', unit: 'bytes' },
+    { key: 'memorieDate',          label: 'Data Memory',                   type: 'number', unit: 'bytes' },
+    { key: 'protocoaleCom',        label: 'Communication Protocols',       type: 'text',   placeholder: 'e.g. Profinet / Modbus / MPI', span: true },
+    { key: 'tensiuneAlimentare',   label: 'Supply Voltage',                type: 'number', unit: 'V' },
+    { key: 'temperaturaLucru',     label: 'Operating Temperature',         type: 'text',   placeholder: 'e.g. -30 … +50 °C' },
+    { key: 'versiuneSoftware',     label: 'Software Version',              type: 'text' },
+    { key: 'dataUltimaIncarcare',  label: 'Last Software Upload Date',     type: 'date' },
+    { key: 'tipModemGSM',          label: 'GSM Modem Type',                type: 'text' },
+    { key: 'nrSIM',                label: 'SIM No.',                       type: 'text' },
+    { key: 'operatorGSM',          label: 'GSM Operator',                  type: 'text' },
   ],
-  'HMI (Panou Operator)': [
-    { key: 'tipDisplay',            label: 'Tip Display',             type: 'text',   placeholder: 'ex. TFT Touch Panel' },
-    { key: 'diagonala',             label: 'Diagonală',               type: 'number', unit: 'inch' },
-    { key: 'rezolutie',             label: 'Rezoluție',               type: 'text',   placeholder: 'ex. 800 × 400 px' },
-    { key: 'sistemOperare',         label: 'Sistem Operare',          type: 'text',   placeholder: 'ex. Windows CE' },
-    { key: 'gradProtectieFrontal',  label: 'Grad Protecție Frontal',  type: 'text',   placeholder: 'ex. IP65' },
-    { key: 'interfataCom',          label: 'Interfață Comunicație',   type: 'text',   placeholder: 'ex. Ethernet RJ45 / Profinet' },
-    { key: 'tensiuneAlimentare',    label: 'Tensiune Alimentare',     type: 'number', unit: 'V' },
-    { key: 'versiuneAplicatie',     label: 'Versiune Aplicație',      type: 'text' },
+  'HMI (Operator Panel)': [
+    { key: 'tipDisplay',            label: 'Display Type',             type: 'text',   placeholder: 'e.g. TFT Touch Panel' },
+    { key: 'diagonala',             label: 'Diagonal',                 type: 'number', unit: 'inch' },
+    { key: 'rezolutie',             label: 'Resolution',               type: 'text',   placeholder: 'e.g. 800 × 400 px' },
+    { key: 'sistemOperare',         label: 'Operating System',         type: 'text',   placeholder: 'e.g. Windows CE' },
+    { key: 'gradProtectieFrontal',  label: 'Front Protection Grade',   type: 'text',   placeholder: 'e.g. IP65' },
+    { key: 'interfataCom',          label: 'Communication Interface',  type: 'text',   placeholder: 'e.g. Ethernet RJ45 / Profinet' },
+    { key: 'tensiuneAlimentare',    label: 'Supply Voltage',           type: 'number', unit: 'V' },
+    { key: 'versiuneAplicatie',     label: 'Application Version',      type: 'text' },
   ],
-  'UPS / Acumulator': [
-    { key: 'tipBaterie',        label: 'Tip Baterie',                  type: 'text',   placeholder: 'ex. AGM / Gel' },
-    { key: 'capacitate',        label: 'Capacitate',                   type: 'number', unit: 'Ah' },
-    { key: 'tensiuneNominala',  label: 'Tensiune Nominală',            type: 'number', unit: 'V' },
-    { key: 'autonomieMin',      label: 'Autonomie Min',                type: 'number', unit: 'ore' },
-    { key: 'curentIncarcare',   label: 'Curent Încărcare',             type: 'number', unit: 'A' },
-    { key: 'dataMontaj',        label: 'Data Montaj',                  type: 'date' },
-    { key: 'durataViataEst',    label: 'Durată Viață Estimată',        type: 'number', unit: 'ani' },
-    { key: 'dataInlocuirePlan', label: 'Data Înlocuire Planificată',   type: 'date' },
+  'UPS / Battery': [
+    { key: 'tipBaterie',        label: 'Battery Type',               type: 'text',   placeholder: 'e.g. AGM / Gel' },
+    { key: 'capacitate',        label: 'Capacity',                   type: 'number', unit: 'Ah' },
+    { key: 'tensiuneNominala',  label: 'Nominal Voltage',            type: 'number', unit: 'V' },
+    { key: 'autonomieMin',      label: 'Min Autonomy',               type: 'number', unit: 'hours' },
+    { key: 'curentIncarcare',   label: 'Charging Current',           type: 'number', unit: 'A' },
+    { key: 'dataMontaj',        label: 'Installation Date',          type: 'date' },
+    { key: 'durataViataEst',    label: 'Estimated Lifespan',         type: 'number', unit: 'years' },
+    { key: 'dataInlocuirePlan', label: 'Planned Replacement Date',   type: 'date' },
   ],
-  'Panou Solar': [
-    { key: 'putereNominala',    label: 'Putere Nominală (STC)',    type: 'number', unit: 'W' },
-    { key: 'nrCelule',         label: 'Nr. Celule',               type: 'number', unit: 'buc' },
-    { key: 'tensiuneIesire',    label: 'Tensiune Ieșire (Vmp)',    type: 'number', unit: 'V' },
-    { key: 'curentMax',        label: 'Curent Max (Imp)',          type: 'number', unit: 'A' },
-    { key: 'randament',        label: 'Randament',                 type: 'number', unit: '%' },
-    { key: 'tipCelula',        label: 'Tip Celulă',               type: 'text',   placeholder: 'ex. Monocristalin' },
-    { key: 'suprafata',        label: 'Suprafață',                 type: 'number', unit: 'm²' },
-    { key: 'orientare',        label: 'Orientare / Înclinare',     type: 'text',   placeholder: 'ex. Sud / 35 grade' },
-    { key: 'regulatorIncarcare', label: 'Regulator Încărcare',    type: 'text',   placeholder: 'ex. MPPT 800W' },
+  'Solar Panel': [
+    { key: 'putereNominala',    label: 'Nominal Power (STC)',    type: 'number', unit: 'W' },
+    { key: 'nrCelule',         label: 'No. Cells',              type: 'number', unit: 'pcs' },
+    { key: 'tensiuneIesire',    label: 'Output Voltage (Vmp)',   type: 'number', unit: 'V' },
+    { key: 'curentMax',        label: 'Max Current (Imp)',       type: 'number', unit: 'A' },
+    { key: 'randament',        label: 'Efficiency',              type: 'number', unit: '%' },
+    { key: 'tipCelula',        label: 'Cell Type',              type: 'text',   placeholder: 'e.g. Monocrystalline' },
+    { key: 'suprafata',        label: 'Surface Area',            type: 'number', unit: 'm²' },
+    { key: 'orientare',        label: 'Orientation / Tilt',      type: 'text',   placeholder: 'e.g. South / 35 degrees' },
+    { key: 'regulatorIncarcare', label: 'Charge Controller',    type: 'text',   placeholder: 'e.g. MPPT 800W' },
   ],
 };
+
+interface ProcessViewParam {
+  key: string;
+  label: string;
+  unit?: string;
+  isStatus?: boolean;
+}
+
+const PROCESS_VIEW_PARAMS: Partial<Record<EquipmentType, ProcessViewParam[]>> = {
+  'Pump': [
+    { key: 'running',  label: 'Status',           isStatus: true },
+    { key: 'speed',    label: 'Speed',             unit: 'rpm' },
+    { key: 'power',    label: 'Power',             unit: 'kW' },
+    { key: 'pressure', label: 'Outlet Pressure',   unit: 'bar' },
+    { key: 'flow',     label: 'Flow Rate',         unit: 'm³/h' },
+  ],
+  'Blower': [
+    { key: 'running',  label: 'Status',            isStatus: true },
+    { key: 'pressure', label: 'Outlet Pressure',   unit: 'mbar' },
+    { key: 'flow',     label: 'Air Flow',          unit: 'm³/h' },
+    { key: 'power',    label: 'Power',             unit: 'kW' },
+  ],
+  'Frequency Converter (VFD)': [
+    { key: 'running',   label: 'Status',           isStatus: true },
+    { key: 'frequency', label: 'Output Freq.',     unit: 'Hz' },
+    { key: 'current',   label: 'Output Current',   unit: 'A' },
+    { key: 'speed',     label: 'Motor Speed',      unit: 'rpm' },
+  ],
+  'Aerator': [
+    { key: 'running',     label: 'Status',         isStatus: true },
+    { key: 'power',       label: 'Power',          unit: 'kW' },
+    { key: 'dissolved_o2', label: 'Dissolved O₂', unit: 'mg/L' },
+  ],
+  'Motorized Valve': [
+    { key: 'position', label: 'Position',          unit: '%' },
+    { key: 'open',     label: 'Open',              isStatus: true },
+    { key: 'closed',   label: 'Closed',            isStatus: true },
+    { key: 'fault',    label: 'Fault',             isStatus: true },
+  ],
+  'Level Transmitter': [
+    { key: 'level',   label: 'Level',              unit: 'm' },
+    { key: 'percent', label: 'Level',              unit: '%' },
+  ],
+  'Pressure Sensor': [
+    { key: 'pressure', label: 'Pressure',          unit: 'bar' },
+  ],
+  'Flow Meter': [
+    { key: 'flow',      label: 'Flow Rate',        unit: 'm³/h' },
+    { key: 'totalizer', label: 'Totalizer',        unit: 'm³' },
+    { key: 'velocity',  label: 'Velocity',         unit: 'm/s' },
+  ],
+  'Electrical Network Analyzer': [
+    { key: 'active_power',  label: 'Active Power', unit: 'kW' },
+    { key: 'voltage',       label: 'Voltage',      unit: 'V' },
+    { key: 'current',       label: 'Current',      unit: 'A' },
+    { key: 'power_factor',  label: 'Power Factor' },
+  ],
+  'Chlorine Dosing Unit': [
+    { key: 'running',     label: 'Status',         isStatus: true },
+    { key: 'dosing_rate', label: 'Dosing Rate',    unit: 'g/h' },
+    { key: 'level',       label: 'Container Level', unit: '%' },
+  ],
+  'Chlorine Gas Detector': [
+    { key: 'concentration', label: 'Cl₂ Conc.',   unit: 'ppm' },
+    { key: 'alarm',         label: 'Alarm',        isStatus: true },
+  ],
+  'PLC / RTU': [
+    { key: 'cpu_ok',      label: 'CPU Status',     isStatus: true },
+    { key: 'comms_ok',    label: 'Comms',          isStatus: true },
+    { key: 'program_run', label: 'Program Running', isStatus: true },
+  ],
+  'HMI (Operator Panel)': [
+    { key: 'online', label: 'Online',              isStatus: true },
+  ],
+  'UPS / Battery': [
+    { key: 'battery_level', label: 'Battery Level', unit: '%' },
+    { key: 'on_battery',    label: 'On Battery',    isStatus: true },
+    { key: 'charging',      label: 'Charging',      isStatus: true },
+  ],
+  'Solar Panel': [
+    { key: 'power',   label: 'Generated Power',    unit: 'W' },
+    { key: 'voltage', label: 'Output Voltage',     unit: 'V' },
+  ],
+};
+
+function formatLiveValue(value: unknown, isStatus: boolean): string {
+  if (value === undefined || value === null) return '—';
+  if (isStatus) {
+    if (typeof value === 'boolean') return value ? 'ON' : 'OFF';
+    if (typeof value === 'number') return value !== 0 ? 'ON' : 'OFF';
+    return String(value);
+  }
+  if (typeof value === 'number') return parseFloat(value.toFixed(3)).toString();
+  return String(value);
+}
+
+function liveStatusClass(value: unknown): string {
+  if (value === undefined || value === null) return 'pv-status--unknown';
+  if (typeof value === 'boolean') return value ? 'pv-status--on' : 'pv-status--off';
+  if (typeof value === 'number') return value !== 0 ? 'pv-status--on' : 'pv-status--off';
+  return 'pv-status--unknown';
+}
 
 const EMPTY_GENERAL: EquipmentGeneralData = {
   cod: '', etichetaEchipament: '', denumire: '', pozitieSchema: '',
@@ -265,7 +367,7 @@ const EMPTY_GENERAL: EquipmentGeneralData = {
   zona: '', purtator: '',
   furnizor: '', distribuitor: '', telefonService: '', nrContract: '',
   codDocFurn: '', nrDocFurn: '', dataDocFurn: '',
-  garantieExpira: '', manualTehnicUrl: '',
+  garantieExpira: '', manualTehnicUrl: '', pidDocumentUrl: '',
   codDocPF: '', nrDocPF: '', dataDocPF: '',
   codDocMiscare: '', nrDocMiscare: '', dataDocMiscare: '',
   fabricant: '', anFabricatie: '', modelFabricatie: '', serieFabricatie: '',
@@ -274,9 +376,10 @@ const EMPTY_GENERAL: EquipmentGeneralData = {
 interface Props {
   subscriptions: Subscription[];
   wsClient: WebSocketClient;
+  token: string;
 }
 
-export function MetadataManager({ subscriptions, wsClient }: Props) {
+export function MetadataManager({ subscriptions, wsClient, token }: Props) {
   const [records, setRecords] = useState<EquipmentRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editData, setEditData] = useState<EquipmentRecord | null>(null);
@@ -286,6 +389,9 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [pidUploadStatus, setPidUploadStatus] = useState<'idle' | 'uploading' | 'error'>('idle');
+  const [pidUploadError, setPidUploadError] = useState<string>('');
+  const [showPidViewer, setShowPidViewer] = useState(false);
 
   useEffect(() => {
     wsClient.getMetadata()
@@ -299,6 +405,7 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
     const now = new Date().toISOString();
     setEditData({
       id, tagId: '',
+      tagMapping: {},
       general: { ...EMPTY_GENERAL },
       specific: {},
       createdAt: now, updatedAt: now,
@@ -406,6 +513,44 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
     setIsDirty(true);
   };
 
+  const setTagMapping = (paramKey: string, tagId: string) => {
+    if (!editData) return;
+    const mapping: TagMapping = { ...(editData.tagMapping ?? {}), [paramKey]: tagId };
+    setEditData({ ...editData, tagMapping: mapping });
+    setIsDirty(true);
+  };
+
+  const handlePidUpload = (file: File) => {
+    setPidUploadStatus('uploading');
+    setPidUploadError('');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const dataUrl = reader.result as string;
+        const base64 = dataUrl.split(',')[1] ?? '';
+        const response = await fetch('http://localhost:1880/api/upload-pid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, filename: file.name, fileBase64: base64 }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Upload failed');
+        }
+        setGeneral('pidDocumentUrl', data.url);
+        setPidUploadStatus('idle');
+      } catch (err) {
+        setPidUploadStatus('error');
+        setPidUploadError(err instanceof Error ? err.message : 'Upload failed');
+      }
+    };
+    reader.onerror = () => {
+      setPidUploadStatus('error');
+      setPidUploadError('Could not read file');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const renderField = (
     field: FieldConfig,
     value: string | boolean | undefined,
@@ -441,7 +586,7 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
           <label className="meta-label">{field.label}</label>
           <select className="meta-input" value={val as string}
             onChange={e => onChange(field.key, e.target.value)}>
-            <option value="">— selectează —</option>
+            <option value="">— select —</option>
             {field.options.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
@@ -469,6 +614,7 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
   });
 
   const specificSchema = editData ? (EQUIPMENT_SCHEMAS[editData.general.tipEchipament] ?? []) : [];
+  const processParams = editData ? (PROCESS_VIEW_PARAMS[editData.general.tipEchipament] ?? []) : [];
 
   return (
     <div className="metadata-manager">
@@ -476,17 +622,17 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
       {/* ── SIDEBAR ── */}
       <div className="meta-sidebar">
         <div className="meta-sidebar-header">
-          <span className="meta-sidebar-title">Echipamente</span>
-          <button className="meta-btn meta-btn--primary meta-btn--sm" onClick={handleNew}>+ Nou</button>
+          <span className="meta-sidebar-title">Equipment</span>
+          <button className="meta-btn meta-btn--primary meta-btn--sm" onClick={handleNew}>+ New</button>
         </div>
         <div className="meta-search-wrap">
-          <input className="meta-search" type="text" placeholder="Caută echipament..."
+          <input className="meta-search" type="text" placeholder="Search equipment..."
             value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
         </div>
         <div className="meta-list">
           {filteredRecords.length === 0 && (
             <div className="meta-list-empty">
-              {records.length === 0 ? 'Niciun echipament. Apasă + Nou.' : 'Niciun rezultat.'}
+              {records.length === 0 ? 'No equipment. Click + New.' : 'No results.'}
             </div>
           )}
           {filteredRecords.map(r => (
@@ -494,8 +640,8 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
               className={`meta-list-item${selectedId === r.id ? ' meta-list-item--active' : ''}`}
               onClick={() => handleSelect(r.id)}>
               <div className="meta-list-item-main">
-                <span className="meta-list-cod">{r.general.cod || '(fără cod)'}</span>
-                <span className="meta-list-name">{r.general.denumire || '(fără denumire)'}</span>
+                <span className="meta-list-cod">{r.general.cod || '(no code)'}</span>
+                <span className="meta-list-name">{r.general.denumire || '(no name)'}</span>
               </div>
               <div className="meta-list-item-sub">
                 {r.general.tipEchipament && <span className="meta-list-type">{r.general.tipEchipament}</span>}
@@ -503,12 +649,12 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
               </div>
               {deleteConfirmId === r.id ? (
                 <div className="meta-list-delete-confirm" onClick={e => e.stopPropagation()}>
-                  <span>Ștergi?</span>
-                  <button className="meta-list-confirm-yes" onClick={e => { e.stopPropagation(); handleDelete(r.id); }}>Da</button>
-                  <button className="meta-list-confirm-no" onClick={e => { e.stopPropagation(); setDeleteConfirmId(null); }}>Nu</button>
+                  <span>Delete?</span>
+                  <button className="meta-list-confirm-yes" onClick={e => { e.stopPropagation(); handleDelete(r.id); }}>Yes</button>
+                  <button className="meta-list-confirm-no" onClick={e => { e.stopPropagation(); setDeleteConfirmId(null); }}>No</button>
                 </div>
               ) : (
-                <button className="meta-list-delete" title="Șterge"
+                <button className="meta-list-delete" title="Delete"
                   onClick={e => { e.stopPropagation(); handleDelete(r.id); }}>✕</button>
               )}
             </div>
@@ -516,72 +662,150 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
         </div>
       </div>
 
-      {/* ── PANOU FORMULAR ── */}
+      {/* ── FORM PANEL ── */}
       <div className="meta-content">
         {isLoading ? (
           <div className="meta-empty-state">
-            <p>Se încarcă metadatele...</p>
+            <p>Loading metadata...</p>
           </div>
         ) : !editData ? (
           <div className="meta-empty-state">
             <div className="meta-empty-icon">📋</div>
-            <p>Selectează un echipament sau creează unul nou.</p>
-            <button className="meta-btn meta-btn--primary" onClick={handleNew}>+ Echipament Nou</button>
+            <p>Select equipment or create a new one.</p>
+            <button className="meta-btn meta-btn--primary" onClick={handleNew}>+ New Equipment</button>
           </div>
         ) : (
           <>
-            {/* Unsaved changes warning — shown when user clicks a different record while dirty */}
             {pendingSelectId && (
               <div className="meta-unsaved-warning">
-                <span>Ai modificări nesalvate. Ce dorești să faci?</span>
+                <span>You have unsaved changes. What would you like to do?</span>
                 <div className="meta-unsaved-actions">
-                  <button className="meta-btn meta-btn--ghost meta-btn--sm" onClick={() => setPendingSelectId(null)}>Anulare</button>
-                  <button className="meta-btn meta-btn--ghost meta-btn--sm" onClick={handlePendingDiscard}>Abandonează</button>
-                  <button className="meta-btn meta-btn--primary meta-btn--sm" onClick={handlePendingSave}>Salvează și continuă</button>
+                  <button className="meta-btn meta-btn--ghost meta-btn--sm" onClick={() => setPendingSelectId(null)}>Cancel</button>
+                  <button className="meta-btn meta-btn--ghost meta-btn--sm" onClick={handlePendingDiscard}>Discard</button>
+                  <button className="meta-btn meta-btn--primary meta-btn--sm" onClick={handlePendingSave}>Save and continue</button>
                 </div>
               </div>
             )}
             {/* Toolbar */}
             <div className="meta-toolbar">
               <div className="meta-toolbar-title">
-                {editData.general.denumire || 'Echipament nou'}
-                {isDirty && <span className="meta-dirty-badge">nesalvat</span>}
+                {editData.general.denumire || 'New equipment'}
+                {isDirty && <span className="meta-dirty-badge">unsaved</span>}
               </div>
               <div className="meta-toolbar-actions">
-                {isDirty && <button className="meta-btn meta-btn--ghost" onClick={handleDiscard}>Renunță</button>}
+                {isDirty && <button className="meta-btn meta-btn--ghost" onClick={handleDiscard}>Discard</button>}
                 <button
                   className="meta-btn meta-btn--primary"
                   onClick={handleSave}
                   disabled={saveStatus === 'saving'}
                 >
-                  {saveStatus === 'saving' ? 'Se salvează...' : saveStatus === 'saved' ? 'Salvat ✓' : saveStatus === 'error' ? 'Eroare ✕' : 'Salvează'}
+                  {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved ✓' : saveStatus === 'error' ? 'Error ✕' : 'Save'}
                 </button>
               </div>
             </div>
 
             <div className="meta-form-scroll">
 
-              {/* ── 1. TIP ECHIPAMENT ── */}
+              {/* ── 1. EQUIPMENT TYPE ── */}
               <div className="meta-block">
-                <div className="meta-block-title meta-block-title--type">Tip Echipament</div>
+                <div className="meta-block-title meta-block-title--type">Equipment Type</div>
                 <div className="meta-grid">
                   <div className="meta-field meta-field--span">
-                    <label className="meta-label">Categorie / Tip</label>
+                    <label className="meta-label">Category / Type</label>
                     <select className="meta-input meta-input--type"
                       value={editData.general.tipEchipament}
                       onChange={e => setGeneral('tipEchipament', e.target.value as EquipmentType)}>
-                      <option value="">— selectează tip echipament —</option>
+                      <option value="">— select equipment type —</option>
                       {EQUIPMENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
                 </div>
               </div>
 
-              {/* ── 2. CARACTERISTICI SPECIFICE (apare când tipul e selectat) ── */}
+              {/* ── 2. PROCESS VIEW ── */}
+              {editData.general.tipEchipament && processParams.length > 0 && (
+                <div className="meta-block meta-block--process-view">
+                  <div className="meta-block-title meta-block-title--process">
+                    Process View — {editData.general.tipEchipament}
+                  </div>
+                  <div className="pv-container">
+                    <div className="pv-symbol">
+                      <EquipmentSvg type={editData.general.tipEchipament} size={80} />
+                      {(() => {
+                        const sp = processParams.find(p => p.isStatus);
+                        if (!sp) return null;
+                        const tid = editData.tagMapping?.[sp.key];
+                        if (!tid) return null;
+                        const val = subscriptions.find(s => s.tagId === tid)?.lastValue;
+                        return (
+                          <div className={`pv-status-pill ${liveStatusClass(val)}`}>
+                            {formatLiveValue(val, true)}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="pv-params">
+                      {subscriptions.length === 0 && (
+                        <p className="pv-no-subs">No active subscriptions — subscribe to OPC UA tags first.</p>
+                      )}
+                      <table className="pv-table">
+                        <thead>
+                          <tr>
+                            <th>Parameter</th>
+                            <th>Live Value</th>
+                            <th>OPC UA Tag</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {processParams.map(param => {
+                            const mappedId = editData.tagMapping?.[param.key] ?? '';
+                            const liveVal = mappedId
+                              ? subscriptions.find(s => s.tagId === mappedId)?.lastValue
+                              : undefined;
+                            return (
+                              <tr key={param.key}>
+                                <td className="pv-td-label">
+                                  {param.label}
+                                  {param.unit && <span className="pv-unit">{param.unit}</span>}
+                                </td>
+                                <td className="pv-td-value">
+                                  {param.isStatus ? (
+                                    <span className={`pv-status-badge ${liveStatusClass(liveVal)}`}>
+                                      {formatLiveValue(liveVal, true)}
+                                    </span>
+                                  ) : (
+                                    <span className="pv-numeric">{formatLiveValue(liveVal, false)}</span>
+                                  )}
+                                </td>
+                                <td className="pv-td-select">
+                                  <select
+                                    className="meta-input pv-tag-select"
+                                    value={mappedId}
+                                    onChange={e => setTagMapping(param.key, e.target.value)}
+                                  >
+                                    <option value="">— not mapped —</option>
+                                    {subscriptions.map(s => (
+                                      <option key={`${s.serverId}-${s.tagId}`} value={s.tagId}>
+                                        {s.tagName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── 3. SPECIFIC CHARACTERISTICS ── */}
               {specificSchema.length > 0 && (
                 <div className="meta-block meta-block--specific">
                   <div className="meta-block-title">
-                    Caracteristici Specifice — {editData.general.tipEchipament}
+                    Specific Characteristics — {editData.general.tipEchipament}
                   </div>
                   <div className="meta-grid">
                     {specificSchema.map(field =>
@@ -591,15 +815,15 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
                 </div>
               )}
 
-              {/* ── 3. METADATE GENERALE ── */}
+              {/* ── 3. GENERAL DATA ── */}
               <div className="meta-block">
-                <div className="meta-block-title">Generale</div>
+                <div className="meta-block-title">General</div>
                 <div className="meta-grid">
                   <div className="meta-field meta-field--bool">
                     <label className="meta-label-bool">
                       <input type="checkbox" checked={editData.general.parteMijlocFix}
                         onChange={e => setGeneral('parteMijlocFix', e.target.checked)} />
-                      Parte dintr-un Mijloc Fix
+                      Part of a Fixed Asset
                     </label>
                   </div>
                   {GENERAL_FIELDS.map(f =>
@@ -608,9 +832,9 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
                 </div>
               </div>
 
-              {/* ── 4. DATE FABRICAȚIE ── */}
+              {/* ── 4. MANUFACTURING DATA ── */}
               <div className="meta-block">
-                <div className="meta-block-title">Date Fabricație</div>
+                <div className="meta-block-title">Manufacturing Data</div>
                 <div className="meta-grid">
                   {FABRICATIE_FIELDS.map(f =>
                     renderField(f, editData.general[f.key as keyof EquipmentGeneralData] as string | boolean | undefined, setGeneral)
@@ -618,9 +842,9 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
                 </div>
               </div>
 
-              {/* ── 5. OBIECTE DE COST ── */}
+              {/* ── 5. COST OBJECTS ── */}
               <div className="meta-block">
-                <div className="meta-block-title">Obiecte de Cost</div>
+                <div className="meta-block-title">Cost Objects</div>
                 <div className="meta-grid">
                   {COSTURI_FIELDS.map(f =>
                     renderField(f, editData.general[f.key as keyof EquipmentGeneralData] as string | boolean | undefined, setGeneral)
@@ -628,54 +852,70 @@ export function MetadataManager({ subscriptions, wsClient }: Props) {
                 </div>
               </div>
 
-              {/* ── 6. DOCUMENTE ── */}
+              {/* ── 6. DOCUMENTS ── */}
               <div className="meta-block">
-                <div className="meta-block-title">Documente</div>
+                <div className="meta-block-title">Documents</div>
                 <div className="meta-grid">
                   {DOCUMENTE_FIELDS.map(f =>
                     renderField(f, editData.general[f.key as keyof EquipmentGeneralData] as string | boolean | undefined, setGeneral)
                   )}
                 </div>
-              </div>
-
-              {/* ── 7. ASOCIERE TAG OPC UA ── */}
-              <div className="meta-block">
-                <div className="meta-block-title">Asociere Tag OPC UA</div>
-                <div className="meta-grid">
-                  <div className="meta-field meta-field--span">
-                    <label className="meta-label">Node ID Tag OPC UA</label>
-                    <input className="meta-input" type="text" value={editData.tagId}
-                      placeholder="ex. ns=2;s=Channel1.PLC2.Debit_Pump1"
-                      onChange={e => { setEditData({ ...editData, tagId: e.target.value }); setIsDirty(true); }} />
+                <div className="meta-field meta-field--span" style={{ marginTop: 12 }}>
+                  <label>P&ID Document (file)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      type="file"
+                      accept="application/pdf,image/*"
+                      disabled={pidUploadStatus === 'uploading'}
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) handlePidUpload(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    {pidUploadStatus === 'uploading' && <span>Uploading...</span>}
+                    {pidUploadStatus === 'error' && <span style={{ color: '#c0392b' }}>{pidUploadError}</span>}
+                    {editData.general.pidDocumentUrl && (
+                      <button type="button" onClick={() => setShowPidViewer(true)}>
+                        View P&ID
+                      </button>
+                    )}
                   </div>
-                  {subscriptions.length > 0 && (
-                    <div className="meta-field meta-field--span">
-                      <label className="meta-label">Alege din subscripții active</label>
-                      <select className="meta-input" value=""
-                        onChange={e => { if (e.target.value) { setEditData({ ...editData, tagId: e.target.value }); setIsDirty(true); } }}>
-                        <option value="">— selectează —</option>
-                        {subscriptions.map(s => (
-                          <option key={s.tagId} value={s.tagId}>{s.tagName} — {s.tagId}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
                 </div>
               </div>
 
-              <div className="meta-form-footer">
-                <span className="meta-timestamp">
-                  Creat: {new Date(editData.createdAt).toLocaleString('ro-RO')}
-                  {editData.updatedAt !== editData.createdAt && (
-                    <> · Actualizat: {new Date(editData.updatedAt).toLocaleString('ro-RO')}</>
-                  )}
-                </span>
-              </div>
+
 
             </div>
           </>
         )}
       </div>
+
+      {showPidViewer && editData?.general.pidDocumentUrl && (
+        <div
+          className="pid-viewer-overlay"
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+          }}
+          onClick={() => setShowPidViewer(false)}
+        >
+          <div
+            style={{ width: '85%', height: '85%', background: '#fff', borderRadius: 6, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 8, background: '#f0f0f0' }}>
+              <button type="button" onClick={() => setShowPidViewer(false)}>Close</button>
+            </div>
+            <embed
+              src={editData.general.pidDocumentUrl}
+              type="application/pdf"
+              width="100%"
+              height="100%"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

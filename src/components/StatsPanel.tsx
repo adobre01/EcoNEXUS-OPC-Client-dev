@@ -25,39 +25,39 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
   return (
     <div className="stats-panel">
       <div className="stats-header">
-        <h2>Statistici Sesiune</h2>
+        <h2>Session Statistics</h2>
         <button className="print-btn no-print" onClick={handlePrint}>
-          Printeaza Raport
+          Print Report
         </button>
       </div>
 
       <div className="print-title">
-        <h1>EcoNEXUS OPC UA — Raport Sesiune</h1>
-        <p>Data: {new Date().toLocaleString('ro-RO')} &nbsp;|&nbsp; Start sesiune: {sessionStart.toLocaleTimeString('ro-RO')}</p>
+        <h1>EcoNEXUS OPC UA — Session Report</h1>
+        <p>Date: {new Date().toLocaleString()} &nbsp;|&nbsp; Session start: {sessionStart.toLocaleTimeString()}</p>
       </div>
 
       <div className="stats-grid">
         <div className="stat-card">
-          <span className="stat-card-label">Subscriptii active</span>
+          <span className="stat-card-label">Active Subscriptions</span>
           <span className="stat-card-value">{activeCount}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card-label">Total updates primite</span>
+          <span className="stat-card-label">Total Updates</span>
           <span className="stat-card-value">{totalUpdates.toLocaleString()}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card-label">Updates / secunda</span>
+          <span className="stat-card-label">Updates / Second</span>
           <span className="stat-card-value">{updatesPerSecond}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card-label">Durata sesiune</span>
+          <span className="stat-card-label">Session Duration</span>
           <span className="stat-card-value">{minutes}m {seconds}s</span>
         </div>
       </div>
 
       {subscriptions.length > 0 && (
         <div className="stats-table-wrapper">
-          <h3>Detalii per tag</h3>
+          <h3>Per-tag details</h3>
           <table className="stats-table">
             <thead>
               <tr>
@@ -65,9 +65,9 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                 <th>Tag</th>
                 <th>NodeID</th>
                 <th>Status</th>
-                <th>Ultima valoare</th>
-                <th>Updates primite</th>
-                <th>Ultima actualizare</th>
+                <th>Last Value</th>
+                <th>Updates</th>
+                <th>Last Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -87,7 +87,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                   <td>{sub.updateCount ?? 0}</td>
                   <td>
                     {sub.timestamp
-                      ? new Date(sub.timestamp).toLocaleTimeString('ro-RO')
+                      ? new Date(sub.timestamp).toLocaleTimeString()
                       : '—'}
                   </td>
                 </tr>
@@ -98,7 +98,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
       )}
 
       {subscriptions.length === 0 && (
-        <p className="no-data">Nicio subscriptie activa. Subscrie la tag-uri pentru a vedea statistici.</p>
+        <p className="no-data">No active subscriptions. Subscribe to tags to view statistics.</p>
       )}
     </div>
   );

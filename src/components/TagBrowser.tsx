@@ -180,7 +180,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
           disabled={isLoading || !selectedServerId}
           title="Refresh tag browser"
         >
-          🔄 Rebrowse
+          Rebrowse
         </button>
       </div>
 
@@ -191,14 +191,14 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
             <button
               className="add-server-toggle-btn"
               onClick={() => setShowAddForm(v => !v)}
-              title="Adauga server nou"
+              title="Add new server"
             >
               {showAddForm ? '✕' : '+ Server'}
             </button>
           )}
         </div>
         {servers.length === 0 ? (
-          <span className="no-servers">Se incarca serverele...</span>
+          <span className="no-servers">Loading servers...</span>
         ) : (
           <div className="server-select-row">
             <select
@@ -217,7 +217,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
               <button
                 className="delete-server-btn"
                 onClick={() => onDeleteServer(selectedServerId)}
-                title="Sterge serverul selectat din lista"
+                title="Remove selected server"
               >
                 ✕
               </button>
@@ -229,7 +229,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
             <input
               className="add-server-input"
               type="text"
-              placeholder="Nume server (ex: Kepware Plant 2)"
+              placeholder="Server name (e.g. Kepware Plant 2)"
               value={newName}
               onChange={e => setNewName(e.target.value)}
             />
@@ -247,10 +247,10 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                 onClick={handleAddServerSubmit}
                 disabled={!newName.trim() || newEndpoint.trim() === 'opc.tcp://'}
               >
-                Conecteaza
+                Connect
               </button>
               <button className="add-server-cancel-btn" onClick={() => setShowAddForm(false)}>
-                Anuleaza
+                Cancel
               </button>
             </div>
           </div>
@@ -258,27 +258,27 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
       </div>
 
       {isLoading ? (
-        <div className="loading">Se incarca tag-urile...</div>
+        <div className="loading">Loading tags...</div>
       ) : !selectedServerId ? (
-        <div className="no-tags">Selecteaza un server pentru a vedea tag-urile</div>
+        <div className="no-tags">Select a server to view tags</div>
       ) : (
         <>
           <div className="browser-container">
             {tags.length > 0
               ? renderTagTree(tags)
-              : <p className="no-tags">Nu exista tag-uri disponibile</p>
+              : <p className="no-tags">No tags available</p>
             }
           </div>
           {isAdmin && (
             <div className="selections-summary">
               <div className="selections-left">
-                <span className="selections-count">{selectedTags.size} tag(uri) selectate</span>
+                <span className="selections-count">{selectedTags.size} tag(s) selected</span>
                 <button
                   className="submit-btn"
                   onClick={handleSubmit}
                   disabled={selectedTags.size === 0 || !selectedServerId}
                 >
-                  Aboneaza Selectate
+                  Subscribe Selected
                 </button>
               </div>
               <button
@@ -286,7 +286,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                 onClick={handleSubscribeAll}
                 disabled={tags.length === 0 || !selectedServerId}
               >
-                Abonare all topics
+                Subscribe All
               </button>
             </div>
           )}
